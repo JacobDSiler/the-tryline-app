@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Get The Tryline app</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ink:#16232f; --ink-soft:#4d5c68; --paper:#ffffff; --paper-dim:#eef1f4;
+    --metal:#14304a; --metal-2:#0d2136; --line:#dde3e8;
+    --copper:#d81f35; --copper-dark:#a8172a; --ok:#4c7a53;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--metal-2);color:var(--ink);font-family:'Oswald',system-ui,sans-serif;min-height:100vh;}
+  .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
+  button,a.btn{font-family:inherit;cursor:pointer;border:none;text-decoration:none;display:inline-block;}
+  #wrap{max-width:480px;margin:0 auto;min-height:100vh;background:var(--paper);display:flex;flex-direction:column;}
+  .head{background:var(--metal);padding:36px 24px 28px;text-align:center;flex-shrink:0;}
+  .head .display{color:#fff;font-size:30px;line-height:1.05;}
+  .head .sub{color:#a9b8c4;font-size:13.5px;margin-top:6px;}
+  .body{flex:1;padding:28px 24px 40px;display:flex;flex-direction:column;gap:18px;align-items:stretch;}
+  .step{background:var(--paper-dim);border-radius:14px;padding:18px 18px;display:flex;flex-direction:column;gap:10px;}
+  .step .n{display:flex;align-items:center;gap:10px;}
+  .step .n .circ{width:26px;height:26px;border-radius:50%;background:var(--copper);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .step .n .label{font-weight:700;font-size:14.5px;}
+  .step p{margin:0;font-size:13.5px;color:var(--ink-soft);line-height:1.5;padding-left:36px;}
+  .install-btn{background:var(--copper);color:#fff;border-radius:12px;padding:16px;font-weight:800;font-size:16px;width:100%;text-align:center;}
+  .install-btn:disabled{opacity:0.5;}
+  .enter-btn{background:var(--metal);color:#fff;border-radius:12px;padding:16px;font-weight:700;font-size:15px;width:100%;text-align:center;}
+  .note{font-size:12px;color:var(--ink-soft);text-align:center;}
+  .platform-badge{align-self:center;background:var(--paper-dim);border-radius:999px;padding:5px 14px;font-size:11.5px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--ink-soft);}
+  .share-icon{display:inline-block;width:16px;height:16px;vertical-align:-3px;}
+  #installedMsg{display:none;background:#e5efe6;border:1.5px solid var(--ok);color:#345c39;border-radius:12px;padding:14px;font-weight:700;font-size:14px;text-align:center;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="head">
+    <div class="display">The Tryline</div>
+    <div class="sub">Mullingar RFC · Park, Grab, Relax</div>
+  </div>
+  <div class="body">
+    <div id="platformBadge" class="platform-badge">Detecting your device…</div>
+    <div id="installedMsg">✓ Already set up — just open it from your home screen.</div>
+    <div id="iosSteps" style="display:none;flex-direction:column;gap:14px;">
+      <div class="step">
+        <div class="n"><div class="circ">1</div><div class="label">Open this page in Safari</div></div>
+        <p>If you tapped here from another app, tap the ••• menu and choose "Open in Safari" first — the install step only shows up in Safari itself.</p>
+      </div>
+      <div class="step">
+        <div class="n"><div class="circ">2</div><div class="label">Tap the Share button</div></div>
+        <p>It's the square-with-an-arrow icon in Safari's toolbar (bottom of the screen on iPhone, top on iPad).</p>
+      </div>
+      <div class="step">
+        <div class="n"><div class="circ">3</div><div class="label">Choose "Add to Home Screen"</div></div>
+        <p>Scroll down the share sheet if you don't see it right away, then tap Add in the top corner.</p>
+      </div>
+      <div class="note">That's it — a Tryline icon appears on your home screen, opens full-screen like any other app, and always has the live menu.</div>
+    </div>
+    <div id="androidSteps" style="display:none;flex-direction:column;gap:14px;">
+      <button id="androidInstallBtn" class="install-btn" style="display:none;">Install The Tryline app</button>
+      <div id="androidFallback" class="step">
+        <div class="n"><div class="circ">1</div><div class="label">Open the ⋮ menu in Chrome</div></div>
+        <p>Top-right corner of the browser.</p>
+      </div>
+      <div id="androidFallback2" class="step">
+        <div class="n"><div class="circ">2</div><div class="label">Tap "Install app" or "Add to Home screen"</div></div>
+        <p>Confirm, and the Tryline icon lands on your home screen like any other app.</p>
+      </div>
+    </div>
+    <div id="desktopSteps" style="display:none;flex-direction:column;gap:14px;">
+      <div class="step">
+        <div class="n"><div class="circ">•</div><div class="label">Scan the QR code on your phone instead</div></div>
+        <p>This install flow is built for phones — on a computer, just open the ordering app directly below.</p>
+      </div>
+    </div>
+    <a class="enter-btn" href="index.html" style="margin-top:4px;">Order now →</a>
+    <div class="note">Staff? <a href="till.html" style="color:var(--copper-dark);font-weight:700;">Staff till</a> · <a href="kitchen.html" style="color:var(--copper-dark);font-weight:700;">Kitchen screen</a></div>
+  </div>
+</div>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  }
+
+  function isStandalone(){
+    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  }
+
+  var ua = navigator.userAgent || "";
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
+
+  if (isStandalone()) {
+    document.getElementById("platformBadge").style.display = "none";
+    document.getElementById("installedMsg").style.display = "block";
+  } else if (isIOS) {
+    document.getElementById("platformBadge").textContent = "iPhone / iPad detected";
+    document.getElementById("iosSteps").style.display = "flex";
+  } else if (isAndroid) {
+    document.getElementById("platformBadge").textContent = "Android detected";
+    document.getElementById("androidSteps").style.display = "flex";
+  } else {
+    document.getElementById("platformBadge").textContent = "Computer detected";
+    document.getElementById("desktopSteps").style.display = "flex";
+  }
+
+  // Android/Chrome: if the browser offers its native install prompt, use it
+  // instead of the manual fallback steps.
+  var deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", function(e){
+    e.preventDefault();
+    deferredPrompt = e;
+    var btn = document.getElementById("androidInstallBtn");
+    btn.style.display = "block";
+    document.getElementById("androidFallback").style.display = "none";
+    document.getElementById("androidFallback2").style.display = "none";
+    btn.onclick = function(){
+      btn.disabled = true;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.finally(function(){ btn.style.display = "none"; });
+    };
+  });
+  window.addEventListener("appinstalled", function(){
+    document.getElementById("androidSteps").style.display = "none";
+    document.getElementById("platformBadge").style.display = "none";
+    document.getElementById("installedMsg").style.display = "block";
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Tryline — Staff Till</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ink:#16232f; --ink-soft:#4d5c68; --paper:#ffffff; --paper-dim:#eef1f4;
+    --metal:#14304a; --metal-2:#0d2136; --line:#dde3e8;
+    --copper:#d81f35; --copper-dark:#a8172a; --ok:#4c7a53;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--metal-2);color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  .demo-nav{position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
+  .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
+  .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
+  #root{display:none;min-height:calc(100vh - 40px);flex-direction:column;}
+  .header{background:var(--metal);padding:18px 22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;flex-shrink:0;}
+  .pill{border-radius:999px;padding:10px 20px;font-weight:700;font-size:15px;border:1.5px solid var(--line);background:#fff;}
+  .pill.active{background:var(--metal);color:#fff;border-color:var(--metal);}
+  .big-btn{border-radius:14px;padding:22px 16px;font-weight:800;font-size:17px;background:#fff;color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,0.12);display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;line-height:1.25;min-height:88px;justify-content:center;}
+  .big-btn .price{font-size:13px;font-weight:700;color:var(--ink-soft);}
+  .big-btn .qty-badge{position:absolute;top:-8px;right:-8px;background:var(--copper);color:#fff;border-radius:999px;min-width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;padding:0 6px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(140px, 1fr));gap:14px;padding:18px;}
+  .order-card{background:#fff;border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;box-shadow:0 2px 8px rgba(0,0,0,0.1);}
+  .overlay{position:fixed;inset:0;background:rgba(13,33,54,0.75);display:flex;align-items:center;justify-content:center;z-index:900;padding:20px;}
+  .sheet{background:#fff;border-radius:18px;padding:24px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px;max-height:85vh;overflow-y:auto;}
+  .chip{display:block;width:100%;text-align:left;padding:14px 16px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:700;font-size:15px;}
+  .chip.active{border-color:var(--copper);background:#fdecee;}
+  .cart-bar{position:sticky;bottom:0;background:var(--metal);padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+  .send-btn{background:var(--copper);color:#fff;border-radius:12px;padding:16px 22px;font-weight:800;font-size:16px;}
+  /* Pills inside the dark cart-bar need their own contrast — the normal
+     navy "active" fill is invisible against the cart-bar's own navy bg. */
+  .cart-bar .pill{background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.3);}
+  .cart-bar .pill.active{background:var(--copper);color:#fff;border-color:var(--copper);}
+
+  /* Access lock — same shared PIN as kitchen.html / specials.html. */
+  #lockOverlay{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--metal-2);padding:24px;}
+  .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;}
+  .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
+  .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;}
+  .lock-err{color:var(--copper-dark);font-size:12.5px;font-weight:600;text-align:center;min-height:16px;}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+<div class="demo-nav">
+  <a href="index.html">Customer App</a>
+  <a href="kitchen.html">Kitchen Screen</a>
+  <a href="till.html" class="on">Staff Till</a>
+  <a href="specials.html">Post a Special</a>
+</div>
+
+<div id="lockOverlay"></div>
+
+<div id="root">
+  <div class="header">
+    <div class="display" style="color:#fff;font-size:24px;">The Tryline — Till</div>
+    <div id="connBadge" style="color:#a9b8c4;font-size:12px;font-weight:600;"></div>
+  </div>
+  <div id="screen" style="flex:1;display:flex;flex-direction:column;"></div>
+</div>
+
+<script>
+  // ---------- Firebase ----------
+  var firebaseConfig = {
+    apiKey: "AIzaSyAbc7L05f4q6GRD6IhMkMXQ2S50pPMrNcc",
+    authDomain: "prime-management-clients.firebaseapp.com",
+    projectId: "prime-management-clients",
+    storageBucket: "prime-management-clients.firebasestorage.app",
+    messagingSenderId: "704357986960",
+    appId: "1:704357986960:web:ea68af88543ac56fd3de15",
+    measurementId: "G-50Y0Q0QD8T"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var db = firebase.firestore();
+  var CLIENT = db.collection("clients").doc("tryline");
+
+  function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
+  function money(n){ return "€"+Number(n||0).toFixed(2); }
+
+  // ---------- Access lock (shared staff PIN — see kitchen.html) ----------
+  var ACCESS_DOC = CLIENT.collection("meta").doc("access");
+  var LOCAL_KEY = "tryline_staff_pin";
+  var FALLBACK_PIN = "1337";
+  function activePin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : FALLBACK_PIN; }
+  function showLock(errMsg){
+    document.getElementById("lockOverlay").innerHTML =
+      '<div class="lock-card">'
+      + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
+      + '<div style="font-size:12.5px;color:var(--ink-soft);">New here? Try 1337 — you can set a real PIN once you\'re in.</div>'
+      + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
+      + '<div class="lock-err">'+(errMsg||"")+'</div>'
+      + '<button onclick="submitLock()">Unlock</button>'
+      + '</div>';
+    document.getElementById("lockInput").focus();
+  }
+  window.submitLock = function(){
+    var val = (document.getElementById("lockInput").value || "").trim();
+    if(!val){ showLock("Enter a PIN first."); return; }
+    ACCESS_DOC.get().then(function(doc){
+      if(val === activePin(doc)){ try{ localStorage.setItem(LOCAL_KEY, val); }catch(e){} unlockUI(); }
+      else { showLock("That's not it — try again."); }
+    }).catch(function(){ showLock("Couldn't check that — check your connection and try again."); });
+  };
+  function unlockUI(){
+    document.getElementById("lockOverlay").style.display = "none";
+    document.getElementById("root").style.display = "flex";
+    startApp();
+  }
+  (function checkAccess(){
+    var saved; try{ saved = localStorage.getItem(LOCAL_KEY); }catch(e){ saved = null; }
+    ACCESS_DOC.get().then(function(doc){
+      if(saved && saved === activePin(doc)){ unlockUI(); return; }
+      showLock();
+    }).catch(function(){
+      if(saved){ unlockUI(); } else { showLock("No connection yet — try again once you're online."); }
+    });
+  })();
+
+  // ---------- Menu + modifiers ----------
+  // Kept in sync by hand with index.html for now — same shape, same ids.
+  // Once there's a self-serve menu editor, both screens should read from
+  // one shared Firestore menu doc instead of each hardcoding a copy.
+  var MODIFIER_GROUPS = {
+    syrup: {
+      id: "syrup", label: "Add a syrup?",
+      options: [
+        { id: "none", label: "No syrup", price: 0 },
+        { id: "vanilla", label: "Vanilla", price: 0.50 },
+        { id: "hazelnut", label: "Hazelnut", price: 0.50 },
+        { id: "caramel", label: "Caramel", price: 0.50 }
+      ]
+    }
+  };
+  var BASE_MENU = {
+    hot: [
+      { id: "latte", name: "Latte", price: 3.70, vat: 9, modifiers: ["syrup"] },
+      { id: "cappuccino", name: "Cappuccino", price: 3.70, vat: 9, modifiers: ["syrup"] },
+      { id: "americano", name: "Americano", price: 3.20, vat: 9, modifiers: ["syrup"] },
+      { id: "flat-white", name: "Flat White", price: 3.70, vat: 9, modifiers: ["syrup"] },
+      { id: "mocha", name: "Mocha", price: 3.90, vat: 9, modifiers: ["syrup"] },
+      { id: "espresso", name: "Espresso", price: 2.70, vat: 9 },
+      { id: "double-espresso", name: "Double Espresso", price: 3.20, vat: 9 },
+      { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, vat: 9, modifiers: ["syrup"] },
+      { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, vat: 9, modifiers: ["syrup"] },
+      { id: "babyccino", name: "Babyccino", price: 1.70, vat: 9 },
+      { id: "tea", name: "Tea", price: 2.20, vat: 9 }
+    ],
+    cold: [
+      { id: "iced-coffee", name: "Iced Coffee", price: 4.00, vat: 23, vatReview: true, modifiers: ["syrup"] },
+      { id: "bottles", name: "Bottles", price: 3.00, vat: 23 },
+      { id: "cans", name: "Cans", price: 2.20, vat: 23 },
+      { id: "capri-sun", name: "Capri-Sun", price: 1.70, vat: 23 },
+      { id: "water", name: "Water", price: 2.00, vat: 23 },
+      { id: "monster", name: "Monster", price: 3.95, vat: 23 }
+    ],
+    food: [
+      { id: "toastie", name: "Toastie", price: 6.50, vat: 9, vatReview: true },
+      { id: "sausage-rolls", name: "Sausage Rolls (4x)", price: 3.50, vat: 0, vatReview: true },
+      { id: "cookies", name: "Cookies", price: 2.00, vat: 13.5, vatReview: true },
+      { id: "croissants", name: "Croissants", price: 2.30, vat: 13.5, vatReview: true },
+      { id: "bars", name: "Bars", price: 2.50, vat: 23, vatReview: true },
+      { id: "crisps", name: "Crisps", price: 2.00, vat: 23 },
+      { id: "sweets", name: "Sweets", price: 2.00, vat: 23 }
+    ]
+  };
+  function allMenuItems(){ return BASE_MENU.hot.concat(BASE_MENU.cold, BASE_MENU.food); }
+  function itemModifierGroups(item){ return (item.modifiers||[]).map(function(gid){return MODIFIER_GROUPS[gid];}).filter(Boolean); }
+
+  // ---------- App state ----------
+  var view = "idle"; // "idle" | "order"
+  var category = "hot";
+  var cart = {}; // key "<itemId>::<sorted modifier ids>" -> {itemId, qty, modLabel, unitPrice}
+  var modifierSelection = {};
+  var eta = "asap";
+  var paid = true; // staff orders default to "payment taken" since it's usually taken right there
+  var placing = false;
+  var liveOrders = [];
+
+  CLIENT.collection("orders").where("status","in",["new","prep","ready"]).onSnapshot(function(snap){
+    liveOrders = snap.docs.map(function(d){ var data=d.data(); return { id:d.id, number:data.number, status:data.status, items:data.items||[] }; });
+    document.getElementById("connBadge").textContent = "Live";
+    render();
+  }, function(){ document.getElementById("connBadge").textContent = "Connection issue"; });
+
+  function startApp(){ render(); }
+
+  function cartArr(){
+    var all = allMenuItems();
+    return Object.keys(cart).map(function(key){
+      var line = cart[key];
+      var item = all.filter(function(m){return m.id===line.itemId;})[0];
+      return item ? { key:key, item:item, qty:line.qty, modLabel:line.modLabel, unitPrice:line.unitPrice } : null;
+    }).filter(function(l){ return l && l.qty>0; });
+  }
+  function cartTotal(){ return cartArr().reduce(function(s,l){return s+l.unitPrice*l.qty;},0); }
+  function cartCount(){ return cartArr().reduce(function(s,l){return s+l.qty;},0); }
+  function itemQtyTotal(itemId){ return cartArr().filter(function(l){return l.item.id===itemId;}).reduce(function(s,l){return s+l.qty;},0); }
+
+  function addLine(itemId, modIds, labels, extraPrice){
+    var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
+    if(!item) return;
+    var key = itemId + "::" + modIds.slice().sort().join(",");
+    if(cart[key]){ cart[key].qty++; }
+    else { cart[key] = { itemId:itemId, qty:1, modLabel:labels.join(", "), unitPrice:item.price+extraPrice }; }
+    render();
+  }
+  function changeLineQty(key, delta){
+    if(!cart[key]) return;
+    cart[key].qty = Math.max(0, cart[key].qty+delta);
+    if(cart[key].qty===0) delete cart[key];
+    render();
+  }
+
+  window.takeOrder = function(){ view="order"; category="hot"; cart={}; eta="asap"; paid=true; render(); };
+  window.backToIdle = function(){ view="idle"; render(); };
+  window.setCategory = function(c){ category=c; render(); };
+  window.setEta = function(e){ eta=e; render(); };
+  window.setPaid = function(p){ paid=p; render(); };
+
+  window.tapItem = function(itemId){
+    var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
+    if(!item) return;
+    var groups = itemModifierGroups(item);
+    if(!groups.length){ addLine(itemId, [], [], 0); return; }
+    modifierSelection = {};
+    groups.forEach(function(g){ modifierSelection[g.id] = g.options[0].id; });
+    renderModifierSheet(itemId, item, groups);
+  };
+  function renderModifierSheet(itemId, item, groups){
+    var existing = document.getElementById("modOverlay"); if(existing) existing.remove();
+    var groupsHtml = groups.map(function(g){
+      var chips = g.options.map(function(o){
+        var on = modifierSelection[g.id]===o.id;
+        return '<button class="chip '+(on?"active":"")+'" onclick="pickModifier(\''+itemId+'\',\''+g.id+'\',\''+o.id+'\')">'
+          + esc(o.label) + (o.price>0 ? ' (+'+money(o.price)+')' : '') + '</button>';
+      }).join("");
+      return '<div style="display:flex;flex-direction:column;gap:8px;"><div style="font-weight:800;font-size:14px;">'+esc(g.label)+'</div>'
+        + '<div style="display:flex;flex-direction:column;gap:8px;">'+chips+'</div></div>';
+    }).join("");
+    var extra = groups.reduce(function(sum,g){ var o=g.options.filter(function(x){return x.id===modifierSelection[g.id];})[0]; return sum+(o?o.price:0); },0);
+    var html = '<div class="overlay" id="modOverlay"><div class="sheet">'
+      + '<div class="display" style="font-size:20px;">'+esc(item.name)+'</div>'
+      + groupsHtml
+      + '<button onclick="confirmModifiers(\''+itemId+'\')" style="background:var(--copper);color:#fff;border-radius:12px;padding:16px;font-weight:800;font-size:16px;">Add — '+money(item.price+extra)+'</button>'
+      + '<button onclick="closeModifiers()" style="background:none;color:var(--ink-soft);font-weight:700;font-size:13px;">Cancel</button>'
+      + '</div></div>';
+    var div = document.createElement("div"); div.innerHTML = html;
+    document.body.appendChild(div.firstChild);
+  }
+  window.pickModifier = function(itemId, groupId, optionId){
+    modifierSelection[groupId] = optionId;
+    var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
+    renderModifierSheet(itemId, item, itemModifierGroups(item));
+  };
+  window.closeModifiers = function(){ var el=document.getElementById("modOverlay"); if(el) el.remove(); };
+  window.confirmModifiers = function(itemId){
+    var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
+    var groups = itemModifierGroups(item);
+    var modIds=[], labels=[], extra=0;
+    groups.forEach(function(g){
+      var o=g.options.filter(function(x){return x.id===modifierSelection[g.id];})[0];
+      if(!o) return;
+      modIds.push(g.id+":"+o.id);
+      if(o.price>0){ labels.push(o.label); extra+=o.price; }
+    });
+    closeModifiers();
+    addLine(itemId, modIds, labels, extra);
+  };
+  window.changeLineQty = changeLineQty;
+
+  function etaMinutesFor(e){ return e==="asap" ? 0 : parseInt(e,10); }
+  function etaLabelFor(mins){
+    if(mins<=0) return "ASAP";
+    if(mins<60) return "in "+mins+" min";
+    return "in 1 hour";
+  }
+
+  window.submitOrder = async function(){
+    if(placing || cartCount()===0) return;
+    placing = true; render();
+    try{
+      var mins = etaMinutesFor(eta);
+      var counterRef = CLIENT.collection("meta").doc("orderCounter");
+      var number = await db.runTransaction(async function(tx){
+        var snap = await tx.get(counterRef);
+        var next = ((snap.exists ? snap.data().next : 139) || 139) + 1;
+        tx.set(counterRef, { next: next }, { merge: true });
+        return next;
+      });
+      var orderDoc = {
+        number: String(number),
+        items: cartArr().map(function(l){ return { name:l.item.name, qty:l.qty, price:l.unitPrice, modifiers:l.modLabel?[l.modLabel]:[], vat:(l.item.vat!==undefined?l.item.vat:null), vatReview:!!l.item.vatReview }; }),
+        total: cartTotal(),
+        etaMinutes: mins,
+        etaLabel: etaLabelFor(mins),
+        payMethod: "counter",
+        paid: paid,
+        role: null,
+        source: "till",
+        notes: "",
+        status: "new",
+        dueAt: Date.now()+mins*60000,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      await CLIENT.collection("orders").add(orderDoc);
+      placing = false;
+      view = "idle";
+      render();
+    } catch(err){
+      placing = false; render();
+      alert("That order didn't go through — check the connection and try again.");
+      console.error(err);
+    }
+  };
+
+  // ---------- Rendering ----------
+  function render(){
+    document.getElementById("screen").innerHTML = view==="order" ? renderOrderView() : renderIdleView();
+  }
+
+  function renderIdleView(){
+    var cards = liveOrders.length ? liveOrders.map(function(o){
+      var names = o.items.map(function(li){ return li.qty+'× '+esc(li.name); }).join(", ");
+      var statusLabel = { new:"New", prep:"Preparing", ready:"Ready" }[o.status] || o.status;
+      return '<div class="order-card"><div><div style="font-weight:800;font-size:15px;">#'+esc(o.number)+' — '+statusLabel+'</div>'
+        + '<div style="color:var(--ink-soft);font-size:12.5px;">'+names+'</div></div></div>';
+    }).join("") : '<div style="color:#a9b8c4;font-style:italic;padding:20px;">Nothing on right now.</div>';
+    return '<div style="flex:1;display:flex;flex-direction:column;gap:18px;padding:20px;">'
+      + '<button onclick="takeOrder()" style="background:var(--copper);color:#fff;border-radius:16px;padding:28px;font-size:22px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,0.25);">+ Take an order</button>'
+      + '<div class="display" style="color:#fff;font-size:15px;">Orders on right now</div>'
+      + '<div style="display:flex;flex-direction:column;gap:10px;">'+cards+'</div>'
+      + '</div>';
+  }
+
+  function renderOrderView(){
+    var cats = [["hot","Hot"],["cold","Cold"],["food","Food"]];
+    var catsHtml = cats.map(function(c){ return '<button class="pill '+(category===c[0]?"active":"")+'" onclick="setCategory(\''+c[0]+'\')">'+c[1]+'</button>'; }).join("");
+    var list = BASE_MENU[category];
+    var gridHtml = list.map(function(m){
+      var qty = itemQtyTotal(m.id);
+      return '<div style="position:relative;">'
+        + (qty>0 ? '<div class="qty-badge">'+qty+'</div>' : '')
+        + '<button class="big-btn" onclick="tapItem(\''+m.id+'\')"><span>'+esc(m.name)+'</span><span class="price">'+money(m.price)+'</span></button></div>';
+    }).join("");
+    var count = cartCount();
+    var cartLines = cartArr().map(function(l){
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.12);">'
+        + '<div style="color:#fff;font-size:13px;"><strong>'+l.qty+'×</strong> '+esc(l.item.name)+(l.modLabel?' <span style="color:#f4c2cb;">('+esc(l.modLabel)+')</span>':'')+'</div>'
+        + '<div style="display:flex;align-items:center;gap:6px;">'
+        + '<button onclick="changeLineQty(\''+l.key+'\',-1)" style="width:24px;height:24px;border-radius:6px;background:rgba(255,255,255,0.15);color:#fff;font-weight:800;">−</button>'
+        + '<button onclick="changeLineQty(\''+l.key+'\',1)" style="width:24px;height:24px;border-radius:6px;background:rgba(255,255,255,0.3);color:#fff;font-weight:800;">+</button>'
+        + '<span style="color:#fff;font-weight:700;font-size:13px;min-width:48px;text-align:right;">'+money(l.unitPrice*l.qty)+'</span></div></div>';
+    }).join("");
+    var etaRow = [["asap","ASAP"],["15","15 min"],["30","30 min"]].map(function(e){
+      return '<button class="pill '+(eta===e[0]?"active":"")+'" onclick="setEta(\''+e[0]+'\')" style="padding:8px 14px;font-size:13px;">'+e[1]+'</button>';
+    }).join("");
+    var payRow = '<button class="pill '+(paid?"active":"")+'" onclick="setPaid(true)" style="padding:8px 14px;font-size:13px;">Payment taken</button>'
+      + '<button class="pill '+(!paid?"active":"")+'" onclick="setPaid(false)" style="padding:8px 14px;font-size:13px;">Pay at hatch</button>';
+
+    return '<div style="flex:1;display:flex;flex-direction:column;">'
+      + '<div style="padding:14px 18px 0;"><button onclick="backToIdle()" style="background:none;color:#a9b8c4;font-weight:700;font-size:13px;">← Back</button></div>'
+      + '<div style="display:flex;gap:10px;padding:14px 18px;flex-wrap:wrap;">'+catsHtml+'</div>'
+      + '<div class="grid">'+gridHtml+'</div>'
+      + (count>0
+        ? '<div class="cart-bar">'
+          + '<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:220px;max-height:160px;overflow-y:auto;">'+cartLines+'</div>'
+          + '<div style="display:flex;flex-direction:column;gap:10px;align-items:flex-end;">'
+            + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'+etaRow+'</div>'
+            + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'+payRow+'</div>'
+            + '<button class="send-btn" onclick="submitOrder()" '+(placing?"disabled":"")+'>'+(placing?"Sending…":"Send order · "+money(cartTotal()))+'</button>'
+          + '</div></div>'
+        : '')
+      + '</div>';
+  }
+</script>
+
+</body>
+</html>

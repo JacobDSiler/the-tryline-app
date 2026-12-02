@@ -4,6 +4,17 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The Tryline — Kitchen Screen</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
 <style>
   :root{
@@ -33,7 +44,37 @@
   .requested{font-size:12.5px;color:var(--ink-soft);font-weight:600;}
   .notes-line{font-size:12.5px;color:var(--copper-dark);font-weight:600;font-style:italic;}
   .action-btn{border-radius:9px;padding:12px;font-size:15px;font-weight:800;letter-spacing:0.03em;width:100%;}
+  .print-btn{border-radius:9px;padding:10px;font-size:13px;font-weight:700;letter-spacing:0.02em;width:100%;background:var(--paper-dim);color:var(--ink-soft);border:1px solid var(--line);}
   @media (max-width:900px){ .board{grid-template-columns:1fr;} .col{max-height:none;} }
+
+  /* Access lock — kept up until the right PIN is entered (or set, the very
+     first time). Once entered correctly it's remembered on this browser
+     forever, so a device set up once at the Tryline never asks again. */
+  #root{display:none;}
+  #lockOverlay{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--metal-2);padding:24px;}
+  .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;}
+  .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
+  .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;}
+  .lock-err{color:var(--copper-dark);font-size:12.5px;font-weight:600;text-align:center;min-height:16px;}
+
+  /* Printable ticket: hidden on screen, shown only inside the print dialog.
+     Sized for a narrow receipt printer (~80mm); any OS print dialog can
+     still rescale it onto A4 if that's what's actually on hand. */
+  #printArea{ display:none; }
+  @media print{
+    body > *:not(#printArea){ display:none !important; }
+    #printArea{
+      display:block !important;
+      width:72mm; margin:0; padding:0;
+      font-family:'Oswald',system-ui,sans-serif; color:#000;
+    }
+    #printArea h1{ font-family:'Anton',system-ui,sans-serif; font-size:20px; margin:0 0 4px; text-align:center; }
+    #printArea .meta{ font-size:11px; text-align:center; margin-bottom:8px; }
+    #printArea hr{ border:none; border-top:1px dashed #000; margin:8px 0; }
+    #printArea .line{ font-size:14px; font-weight:700; margin:3px 0; }
+    #printArea .note{ font-size:12px; font-style:italic; margin-top:6px; }
+    #printArea .foot{ font-size:11px; text-align:center; margin-top:10px; }
+  }
 </style>
 <script src="themes.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -46,6 +87,8 @@
   <a href="kitchen.html" class="on">Kitchen Screen</a>
   <a href="specials.html">Post a Special</a>
 </div>
+
+<div id="lockOverlay"></div>
 
 <div id="root">
   <div style="background:var(--metal);padding:20px 28px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;flex-wrap:wrap;gap:10px;">
@@ -63,6 +106,8 @@
   </div>
 </div>
 
+<div id="printArea"></div>
+
 <script>
   // ---------- Firebase ----------
   var firebaseConfig = {
@@ -79,6 +124,78 @@
   var CLIENT = db.collection("clients").doc("tryline");
 
   function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
+
+  // ---------- Access lock ----------
+  // One shared staff PIN, kept in Firestore (clients/tryline/meta/access).
+  // 1337 always works as a fallback until someone sets a real PIN — once
+  // set, only that PIN works (1337 stops being accepted). Any staff
+  // device can change the PIN from the "Change PIN" button once unlocked;
+  // doing so logs every other device out next time they're asked, which
+  // is also how you cut off a lost phone. The same key is used on
+  // specials.html too, so unlocking one unlocks the other on this device.
+  var ACCESS_DOC = CLIENT.collection("meta").doc("access");
+  var LOCAL_KEY = "tryline_staff_pin";
+  var FALLBACK_PIN = "1337";
+
+  function activePin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : FALLBACK_PIN; }
+
+  function showLock(errMsg){
+    document.getElementById("lockOverlay").innerHTML =
+      '<div class="lock-card">'
+      + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
+      + '<div style="font-size:12.5px;color:var(--ink-soft);">New here? Try 1337 — you can set a real PIN once you\'re in.</div>'
+      + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
+      + '<div class="lock-err">'+(errMsg||"")+'</div>'
+      + '<button onclick="submitLock()">Unlock</button>'
+      + '</div>';
+    document.getElementById("lockInput").focus();
+  }
+
+  window.submitLock = function(){
+    var val = (document.getElementById("lockInput").value || "").trim();
+    if(!val){ showLock("Enter a PIN first."); return; }
+    ACCESS_DOC.get().then(function(doc){
+      if(val === activePin(doc)){ try{ localStorage.setItem(LOCAL_KEY, val); }catch(e){} unlockUI(); }
+      else { showLock("That's not it — try again."); }
+    }).catch(function(){ showLock("Couldn't check that — check your connection and try again."); });
+  };
+
+  function unlockUI(){
+    document.getElementById("lockOverlay").style.display = "none";
+    document.getElementById("root").style.display = "flex";
+    injectChangePinControl();
+  }
+
+  function injectChangePinControl(){
+    if(document.getElementById("changePinBtn")) return;
+    var btn = document.createElement("button");
+    btn.id = "changePinBtn";
+    btn.textContent = "Change PIN";
+    btn.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:600;background:rgba(20,48,74,0.88);color:#fff;border-radius:8px;padding:8px 12px;font-size:11.5px;font-weight:700;";
+    btn.onclick = function(){
+      var next = prompt("Set a new staff PIN — this replaces the current one for every device:");
+      if(!next) return;
+      next = next.trim();
+      if(!next) return;
+      ACCESS_DOC.set({ kitchenPin: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function(){
+        try{ localStorage.setItem(LOCAL_KEY, next); }catch(e){}
+        alert("PIN updated. Other devices will be asked for the new one next time they're opened.");
+      }).catch(function(){ alert("Couldn't save that — check your connection and try again."); });
+    };
+    document.body.appendChild(btn);
+  }
+
+  (function checkAccess(){
+    var saved; try{ saved = localStorage.getItem(LOCAL_KEY); }catch(e){ saved = null; }
+    ACCESS_DOC.get().then(function(doc){
+      if(saved && saved === activePin(doc)){ unlockUI(); return; }
+      showLock();
+    }).catch(function(){
+      // Offline on first load — fall back to whatever this device last
+      // had saved rather than locking someone out with no connection.
+      if(saved){ unlockUI(); } else { showLock("No connection yet — try again once you're online."); }
+    });
+  })();
 
   var min = 60000;
   var AMBER_SOON_MIN = 5;   // not-yet-ready order flips amber inside this window before due
@@ -142,7 +259,23 @@
     red:   { bg: "var(--red-bg)", tx: "var(--red-tx)" }
   };
 
-  function itemsHtml(items){ return items.map(function(li){ return '<div class="item-line">'+li.qty+'× '+esc(li.name)+'</div>'; }).join(""); }
+  function modsHtml(li, cssClass){
+    var mods = li.modifiers || [];
+    if(!mods.length) return "";
+    return '<div class="'+cssClass+'" style="font-weight:600;opacity:0.75;padding-left:14px;font-size:0.85em;">'+mods.map(esc).join(", ")+'</div>';
+  }
+  function itemsHtml(items){
+    return items.map(function(li){ return '<div class="item-line">'+li.qty+'× '+esc(li.name)+'</div>'+modsHtml(li, "item-line"); }).join("");
+  }
+  function money(n){ return "€"+Number(n||0).toFixed(2); }
+  function itemsHtmlPriced(items){
+    return items.map(function(li){
+      var lineTotal = (li.price||0)*(li.qty||0);
+      return '<div class="line" style="display:flex;justify-content:space-between;">'
+        + '<span>'+li.qty+'× '+esc(li.name)+'</span><span>'+money(lineTotal)+'</span></div>'
+        + modsHtml(li, "line");
+    }).join("");
+  }
   function payTag(paid){ return '<span class="pay-tag" style="background:'+(paid?"#e5efe6":"#fdeee2")+';color:'+(paid?"#345c39":"#a25a2e")+';">'+(paid?"Paid":"Pay at hatch")+'</span>'; }
   function roleTag(role){ return role ? '<span class="role-tag">'+esc(role)+'</span>' : ""; }
 
@@ -156,7 +289,9 @@
         + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;"><div class="requested">Asked for: '+esc(o.requested)+'</div>'+roleTag(o.role)+'</div></div>'
       + '<div>'+itemsHtml(o.items)+'</div>'
       + (o.notes ? '<div class="notes-line">"'+esc(o.notes)+'"</div>' : '')
-      + actionHtml + '</div>';
+      + actionHtml
+      + '<button class="print-btn" onclick="printBoth(\''+o.id+'\')">Print ticket + receipt</button>'
+      + '</div>';
   }
 
   function sortByUrgency(list, key){ return list.slice().sort(function(a,b){ return (a[key]||0)-(b[key]||0); }); }
@@ -197,6 +332,50 @@
       console.error("advance failed", err);
       alert("Couldn't update that order — check your connection and try again.");
     });
+  };
+
+  // Prints via the browser's own print dialog, targeting the OS default
+  // printer — on the Tryline's own machine that should be set to the TP85,
+  // and with Edge/Chrome launched with --kiosk-printing it skips the dialog
+  // entirely and just prints straight to it, no tap needed. Works on a
+  // phone too (shows its normal print/share sheet) for anyone checking a
+  // ticket away from the counter.
+  function kitchenTicketHtml(o, now){
+    return '<h1>KITCHEN</h1>'
+      + '<div class="meta">Order #'+esc(o.number)+' — '+new Date(now).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})+'</div>'
+      + '<hr>'
+      + itemsHtml(o.items).replace(/class="item-line"/g, 'class="line"')
+      + (o.notes ? '<div class="note">"'+esc(o.notes)+'"</div>' : '')
+      + '<hr>'
+      + '<div class="meta">'+(o.paid ? 'PAID' : 'PAY AT HATCH')+(o.role ? ' · '+esc(o.role) : '')+'</div>'
+      + '<div class="foot">Asked for: '+esc(o.requested)+'</div>';
+  }
+  function customerReceiptHtml(o, now){
+    var total = o.items.reduce(function(s,li){ return s+(li.price||0)*(li.qty||0); }, 0);
+    return '<h1>The Tryline</h1>'
+      + '<div class="meta">Receipt — Order #'+esc(o.number)+' — '+new Date(now).toLocaleDateString('en-IE')+' '+new Date(now).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})+'</div>'
+      + '<hr>'
+      + itemsHtmlPriced(o.items)
+      + '<hr>'
+      + '<div class="line" style="display:flex;justify-content:space-between;"><span>Total</span><span>'+money(total)+'</span></div>'
+      + '<div class="meta">'+(o.paid ? 'PAID ONLINE' : 'PAID AT HATCH')+'</div>'
+      + '<div class="foot">Thanks for stopping by The Tryline!</div>';
+  }
+  window.printTicket = function(id){ printOne(id, "ticket"); };
+  window.printReceipt = function(id){ printOne(id, "receipt"); };
+  function printOne(id, which){
+    var o = orders.filter(function(x){ return x.id === id; })[0];
+    if(!o){ alert("Couldn't find that order to print."); return; }
+    var now = Date.now();
+    document.getElementById('printArea').innerHTML = which === "receipt" ? customerReceiptHtml(o, now) : kitchenTicketHtml(o, now);
+    window.print();
+  }
+  // One tap prints both — the kitchen ticket first (for whoever's cooking),
+  // then the customer receipt (to hand over or leave with the order) —
+  // same printer, two separate print jobs so each gets its own cut.
+  window.printBoth = function(id){
+    printOne(id, "ticket");
+    setTimeout(function(){ printOne(id, "receipt"); }, 800);
   };
 
   render();

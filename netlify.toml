@@ -1,0 +1,15 @@
+[build]
+  command = "npm run sync:web"
+  publish = "www"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Customer app routes are virtual (pushState under /order/...) and all live
+# inside index.html — same rule as _redirects.txt, kept here too since a
+# Git-linked Netlify build reads netlify.toml, not _redirects.txt, unless
+# _redirects also ships inside the published folder.
+[[redirects]]
+  from = "/order/*"
+  to = "/index.html"
+  status = 200

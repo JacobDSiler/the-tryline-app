@@ -21,7 +21,12 @@
   .demo-nav{position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
   .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
-  #root{width:100%;max-width:960px;margin:24px auto 40px;background:var(--paper);display:flex;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);}
+  #root{width:100%;max-width:960px;margin:24px auto 40px;background:var(--paper);display:none;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);}
+  #lockOverlay{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:24px;}
+  .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;box-shadow:0 0 0 1px var(--line);}
+  .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
+  .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;border:none;}
+  .lock-err{color:var(--copper-dark);font-size:12.5px;font-weight:600;text-align:center;min-height:16px;}
   .panel-preview{width:320px;flex-shrink:0;}
   .live-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--paper-dim);border-radius:10px;padding:10px 12px;}
   .live-row .end-btn{color:var(--copper-dark);font-weight:700;font-size:12px;}
@@ -41,6 +46,8 @@
   <a href="kitchen.html">Kitchen Screen</a>
   <a href="specials.html" class="on">Post a Special</a>
 </div>
+
+<div id="lockOverlay"></div>
 
 <div id="root">
   <div style="flex:1;padding:28px 30px;display:flex;flex-direction:column;gap:16px;border-right:1.5px solid var(--line);">
@@ -97,6 +104,72 @@
   firebase.initializeApp(firebaseConfig);
   var db = firebase.firestore();
   var CLIENT = db.collection("clients").doc("tryline");
+
+  // ---------- Access lock ----------
+  // Same shared staff PIN as kitchen.html (clients/tryline/meta/access,
+  // same localStorage key) — logging in on one unlocks the other on this
+  // device. See kitchen.html for the fuller explanation.
+  var ACCESS_DOC = CLIENT.collection("meta").doc("access");
+  var LOCAL_KEY = "tryline_staff_pin";
+  var FALLBACK_PIN = "1337";
+
+  function activePin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : FALLBACK_PIN; }
+
+  function showLock(errMsg){
+    document.getElementById("lockOverlay").innerHTML =
+      '<div class="lock-card">'
+      + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
+      + '<div style="font-size:12.5px;color:var(--ink-soft);">New here? Try 1337 — you can set a real PIN once you\'re in.</div>'
+      + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
+      + '<div class="lock-err">'+(errMsg||"")+'</div>'
+      + '<button onclick="submitLock()">Unlock</button>'
+      + '</div>';
+    document.getElementById("lockInput").focus();
+  }
+
+  window.submitLock = function(){
+    var val = (document.getElementById("lockInput").value || "").trim();
+    if(!val){ showLock("Enter a PIN first."); return; }
+    ACCESS_DOC.get().then(function(doc){
+      if(val === activePin(doc)){ try{ localStorage.setItem(LOCAL_KEY, val); }catch(e){} unlockUI(); }
+      else { showLock("That's not it — try again."); }
+    }).catch(function(){ showLock("Couldn't check that — check your connection and try again."); });
+  };
+
+  function unlockUI(){
+    document.getElementById("lockOverlay").style.display = "none";
+    document.getElementById("root").style.display = "flex";
+    injectChangePinControl();
+  }
+
+  function injectChangePinControl(){
+    if(document.getElementById("changePinBtn")) return;
+    var btn = document.createElement("button");
+    btn.id = "changePinBtn";
+    btn.textContent = "Change PIN";
+    btn.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:600;background:rgba(20,48,74,0.88);color:#fff;border-radius:8px;padding:8px 12px;font-size:11.5px;font-weight:700;";
+    btn.onclick = function(){
+      var next = prompt("Set a new staff PIN — this replaces the current one for every device:");
+      if(!next) return;
+      next = next.trim();
+      if(!next) return;
+      ACCESS_DOC.set({ kitchenPin: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function(){
+        try{ localStorage.setItem(LOCAL_KEY, next); }catch(e){}
+        alert("PIN updated. Other devices will be asked for the new one next time they're opened.");
+      }).catch(function(){ alert("Couldn't save that — check your connection and try again."); });
+    };
+    document.body.appendChild(btn);
+  }
+
+  (function checkAccess(){
+    var saved; try{ saved = localStorage.getItem(LOCAL_KEY); }catch(e){ saved = null; }
+    ACCESS_DOC.get().then(function(doc){
+      if(saved && saved === activePin(doc)){ unlockUI(); return; }
+      showLock();
+    }).catch(function(){
+      if(saved){ unlockUI(); } else { showLock("No connection yet — try again once you're online."); }
+    });
+  })();
 
   var AUDIENCES = [
     { id: "everyone", label: "Everyone" },

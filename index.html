@@ -118,36 +118,60 @@
   // The real Tryline menu (transcribed from their signage), prices current as
   // of 23 Oct 2026: Luke put every coffee/drink up 20c (cans included; matcha
   // excluded, but it isn't on the menu here) — food prices are unchanged.
+  // vat: Irish VAT rate (%) this item is sold at — feeds the accountant's
+  // monthly VAT report (see tryline-tax-report Worker). Based on Revenue's
+  // takeaway food & drink guidance effective 1 Jul 2026. Items marked
+  // vatReview:true are genuinely ambiguous from the menu alone (hot vs
+  // cold, plain vs chocolate-covered) — confirm the real answer with Luke
+  // and correct the number below; it's also flagged on the report itself.
+  // Modifier groups — reusable add-ons a customer or staff member can
+  // attach to a line item (Luke's main ask: "a latte but with hazelnut
+  // syrup" — their old system couldn't do this at all). Each menu item
+  // lists which group ids apply to it via `modifiers: [...]`; adding a
+  // new group (milk type, extra shot, decaf...) later is just adding an
+  // entry here and listing it on the relevant items — no other code
+  // changes needed.
+  var MODIFIER_GROUPS = {
+    syrup: {
+      id: "syrup", label: "Add a syrup?",
+      options: [
+        { id: "none", label: "No syrup", price: 0 },
+        { id: "vanilla", label: "Vanilla", price: 0.50 },
+        { id: "hazelnut", label: "Hazelnut", price: 0.50 },
+        { id: "caramel", label: "Caramel", price: 0.50 }
+      ]
+    }
+  };
   var BASE_MENU = {
     hot: [
-      { id: "latte", name: "Latte", price: 3.70, swatch: "#3f2a1d", icon: "cup" },
-      { id: "cappuccino", name: "Cappuccino", price: 3.70, swatch: "#4a3222", icon: "cup" },
-      { id: "americano", name: "Americano", price: 3.20, swatch: "#5a3826", icon: "cup" },
-      { id: "flat-white", name: "Flat White", price: 3.70, swatch: "#3f2a1d", icon: "cup" },
-      { id: "mocha", name: "Mocha", price: 3.90, swatch: "#6b3a2a", icon: "cup" },
-      { id: "espresso", name: "Espresso", price: 2.70, swatch: "#2e1d12", icon: "cup" },
-      { id: "double-espresso", name: "Double Espresso", price: 3.20, swatch: "#2e1d12", icon: "cup" },
-      { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, swatch: "#6b3a2a", icon: "cup" },
-      { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, swatch: "#8a4a2e", icon: "cup" },
-      { id: "babyccino", name: "Babyccino", price: 1.70, swatch: "#a25a2e", icon: "cup" },
-      { id: "tea", name: "Tea", desc: "Barry's", price: 2.20, swatch: "#7a5a2e", icon: "cup" }
+      { id: "latte", name: "Latte", price: 3.70, swatch: "#3f2a1d", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "cappuccino", name: "Cappuccino", price: 3.70, swatch: "#4a3222", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "americano", name: "Americano", price: 3.20, swatch: "#5a3826", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "flat-white", name: "Flat White", price: 3.70, swatch: "#3f2a1d", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "mocha", name: "Mocha", price: 3.90, swatch: "#6b3a2a", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "espresso", name: "Espresso", price: 2.70, swatch: "#2e1d12", icon: "cup", vat: 9 },
+      { id: "double-espresso", name: "Double Espresso", price: 3.20, swatch: "#2e1d12", icon: "cup", vat: 9 },
+      { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, swatch: "#6b3a2a", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, swatch: "#8a4a2e", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "babyccino", name: "Babyccino", price: 1.70, swatch: "#a25a2e", icon: "cup", vat: 9 },
+      { id: "tea", name: "Tea", desc: "Barry's", price: 2.20, swatch: "#7a5a2e", icon: "cup", vat: 9 }
     ],
     cold: [
-      { id: "iced-coffee", name: "Iced Coffee", price: 4.00, swatch: "#3a5f6b", icon: "cup" },
-      { id: "bottles", name: "Bottles", price: 3.00, swatch: "#2f4858", icon: "cup" },
-      { id: "cans", name: "Cans", price: 2.20, swatch: "#2f4858", icon: "cup" },
-      { id: "capri-sun", name: "Capri-Sun", price: 1.70, swatch: "#3a5f6b", icon: "cup" },
-      { id: "water", name: "Water", price: 2.00, swatch: "#4a7a8c", icon: "cup" },
-      { id: "monster", name: "Monster", price: 3.95, swatch: "#1f3a1f", icon: "cup" }
+      { id: "iced-coffee", name: "Iced Coffee", price: 4.00, swatch: "#3a5f6b", icon: "cup", vat: 23, vatReview: true, modifiers: ["syrup"] },
+      { id: "bottles", name: "Bottles", price: 3.00, swatch: "#2f4858", icon: "cup", vat: 23 },
+      { id: "cans", name: "Cans", price: 2.20, swatch: "#2f4858", icon: "cup", vat: 23 },
+      { id: "capri-sun", name: "Capri-Sun", price: 1.70, swatch: "#3a5f6b", icon: "cup", vat: 23 },
+      { id: "water", name: "Water", price: 2.00, swatch: "#4a7a8c", icon: "cup", vat: 23 },
+      { id: "monster", name: "Monster", price: 3.95, swatch: "#1f3a1f", icon: "cup", vat: 23 }
     ],
     food: [
-      { id: "toastie", name: "Toastie", desc: "Ham & cheese or plain", price: 6.50, swatch: "#8a4a2e", icon: "food" },
-      { id: "sausage-rolls", name: "Sausage Rolls (4x)", price: 3.50, swatch: "#a25a2e", icon: "food" },
-      { id: "cookies", name: "Cookies", price: 2.00, swatch: "#8a6a2e", icon: "food" },
-      { id: "croissants", name: "Croissants", price: 2.30, swatch: "#b38b3f", icon: "food" },
-      { id: "bars", name: "Bars", price: 2.50, swatch: "#6b4a2e", icon: "food" },
-      { id: "crisps", name: "Crisps", desc: "Ask for flavours", price: 2.00, swatch: "#6b6b4f", icon: "food" },
-      { id: "sweets", name: "Sweets", desc: "Ask what's in stock", price: 2.00, swatch: "#6b6b4f", icon: "food" }
+      { id: "toastie", name: "Toastie", desc: "Ham & cheese or plain", price: 6.50, swatch: "#8a4a2e", icon: "food", vat: 9, vatReview: true },
+      { id: "sausage-rolls", name: "Sausage Rolls (4x)", price: 3.50, swatch: "#a25a2e", icon: "food", vat: 0, vatReview: true },
+      { id: "cookies", name: "Cookies", price: 2.00, swatch: "#8a6a2e", icon: "food", vat: 13.5, vatReview: true },
+      { id: "croissants", name: "Croissants", price: 2.30, swatch: "#b38b3f", icon: "food", vat: 13.5, vatReview: true },
+      { id: "bars", name: "Bars", price: 2.50, swatch: "#6b4a2e", icon: "food", vat: 23, vatReview: true },
+      { id: "crisps", name: "Crisps", desc: "Ask for flavours", price: 2.00, swatch: "#6b6b4f", icon: "food", vat: 23 },
+      { id: "sweets", name: "Sweets", desc: "Ask what's in stock", price: 2.00, swatch: "#6b6b4f", icon: "food", vat: 23 }
     ]
   };
   // Specials now come live from Firestore (clients/tryline/specials, active:true),
@@ -172,18 +196,107 @@
   function money(n){ return "€"+Number(n||0).toFixed(2); }
   function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
 
+  // state.cart is keyed by "<itemId>::<sorted modifier ids>" rather than
+  // just the item id — that's what lets two cups of the same drink with
+  // different syrups sit as two separate lines instead of merging.
   var state = { category: "hot", cart: {}, eta: "15", etaCustom: 45, payMethod: "online", orderNumber: null, placing: false };
+  var modifierSelection = {}; // temp state while the modifier sheet is open
 
   function allMenuItems(){
     return BASE_MENU.hot.concat(BASE_MENU.cold, BASE_MENU.food, liveSpecials);
   }
+  function itemModifierGroups(item){
+    return (item.modifiers || []).map(function(gid){ return MODIFIER_GROUPS[gid]; }).filter(Boolean);
+  }
   function cartArr(){
     var all = allMenuItems();
-    return Object.keys(state.cart).filter(function(id){return state.cart[id]>0;}).map(function(id){
-      return { item: all.filter(function(m){return m.id===id;})[0], qty: state.cart[id] };
-    }).filter(function(l){ return !!l.item; });
+    return Object.keys(state.cart).map(function(key){
+      var line = state.cart[key];
+      var item = all.filter(function(m){ return m.id === line.itemId; })[0];
+      return item ? { key: key, item: item, qty: line.qty, modLabel: line.modLabel, unitPrice: line.unitPrice } : null;
+    }).filter(function(l){ return l && l.qty > 0; });
   }
-  function cartTotal(){ return cartArr().reduce(function(sum,l){return sum+l.item.price*l.qty;},0); }
+  function cartTotal(){ return cartArr().reduce(function(sum,l){return sum+l.unitPrice*l.qty;},0); }
+  // Total qty of an item across every modifier variant — for the small
+  // badge shown on the menu grid so it still reads at a glance.
+  function itemQtyTotal(itemId){
+    return cartArr().filter(function(l){ return l.item.id === itemId; }).reduce(function(s,l){ return s+l.qty; }, 0);
+  }
+  function addLine(itemId, modIds, labels, extraPrice){
+    var item = allMenuItems().filter(function(m){ return m.id === itemId; })[0];
+    if(!item) return;
+    var key = itemId + "::" + modIds.slice().sort().join(",");
+    if(state.cart[key]){ state.cart[key].qty++; }
+    else { state.cart[key] = { itemId: itemId, qty: 1, modLabel: labels.join(", "), unitPrice: item.price + extraPrice }; }
+    renderScreen();
+  }
+  function changeLineQty(key, delta){
+    if(!state.cart[key]) return;
+    state.cart[key].qty = Math.max(0, state.cart[key].qty + delta);
+    if(state.cart[key].qty === 0) delete state.cart[key];
+    renderScreen();
+  }
+  // Tapping + on the menu grid: items with no modifier groups just add
+  // directly (same feel as before); items with modifier groups always
+  // open the picker, even on a repeat tap, so a second cup can get a
+  // different syrup without hunting through the cart to do it.
+  window.addItem = function(itemId){
+    var item = allMenuItems().filter(function(m){ return m.id === itemId; })[0];
+    if(!item) return;
+    var groups = itemModifierGroups(item);
+    if(!groups.length){ addLine(itemId, [], [], 0); return; }
+    modifierSelection = {};
+    groups.forEach(function(g){ modifierSelection[g.id] = g.options[0].id; });
+    renderModifierSheet(itemId, item, groups);
+  };
+  window.removeOneSimple = function(itemId){ changeLineQty(itemId + "::", -1); };
+
+  function renderModifierSheet(itemId, item, groups){
+    var existing = document.getElementById("modOverlay");
+    if(existing) existing.remove();
+    var groupsHtml = groups.map(function(g){
+      var chips = g.options.map(function(o){
+        var on = modifierSelection[g.id] === o.id;
+        return '<button class="role-chip '+(on?"active":"")+'" onclick="pickModifier(\''+itemId+'\',\''+g.id+'\',\''+o.id+'\')">'
+          + esc(o.label) + (o.price > 0 ? ' (+'+money(o.price)+')' : '') + '</button>';
+      }).join("");
+      return '<div style="display:flex;flex-direction:column;gap:8px;">'
+        + '<div style="font-weight:700;font-size:13px;">'+esc(g.label)+'</div>'
+        + '<div style="display:flex;flex-direction:column;gap:8px;">'+chips+'</div></div>';
+    }).join("");
+    var extra = groups.reduce(function(sum,g){
+      var o = g.options.filter(function(x){ return x.id === modifierSelection[g.id]; })[0];
+      return sum + (o ? o.price : 0);
+    }, 0);
+    var html = '<div class="overlay" id="modOverlay"><div class="role-card" style="max-width:340px;">'
+      + '<div class="display" style="font-size:18px;">'+esc(item.name)+'</div>'
+      + groupsHtml
+      + '<button class="btn-primary" onclick="confirmModifiers(\''+itemId+'\')" style="width:100%;">Add — '+money(item.price+extra)+'</button>'
+      + '<button onclick="closeModifiers()" style="align-self:center;color:var(--ink-soft);font-weight:600;font-size:12.5px;">Cancel</button>'
+      + '</div></div>';
+    var div = document.createElement("div");
+    div.innerHTML = html;
+    document.getElementById("root").appendChild(div.firstChild);
+  }
+  window.pickModifier = function(itemId, groupId, optionId){
+    modifierSelection[groupId] = optionId;
+    var item = allMenuItems().filter(function(m){ return m.id === itemId; })[0];
+    renderModifierSheet(itemId, item, itemModifierGroups(item));
+  };
+  window.closeModifiers = function(){ var el = document.getElementById("modOverlay"); if(el) el.remove(); };
+  window.confirmModifiers = function(itemId){
+    var item = allMenuItems().filter(function(m){ return m.id === itemId; })[0];
+    var groups = itemModifierGroups(item);
+    var modIds = [], labels = [], extra = 0;
+    groups.forEach(function(g){
+      var o = g.options.filter(function(x){ return x.id === modifierSelection[g.id]; })[0];
+      if(!o) return;
+      modIds.push(g.id+":"+o.id);
+      if(o.price > 0){ labels.push(o.label); extra += o.price; }
+    });
+    closeModifiers();
+    addLine(itemId, modIds, labels, extra);
+  };
   function cartCount(){ return cartArr().reduce(function(s,l){return s+l.qty;},0); }
   function etaMinutes(){
     if(state.eta==="asap") return 0;
@@ -202,13 +315,21 @@
     }).join("");
     var list = menuFor(state.category);
     var items = list.length ? list.map(function(m){
-      var qty = state.cart[m.id]||0;
-      var qtyControls = qty>0
+      var hasMods = itemModifierGroups(m).length > 0;
+      var qty = itemQtyTotal(m.id);
+      var qtyControls = hasMods
+        // Modifier-capable items (e.g. any hot drink that takes a syrup):
+        // always "Add" so a second cup can get a different syrup — the
+        // badge just shows how many of this item are in the order total.
         ? '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">'
-          + '<button onclick="changeQty(\''+m.id+'\',-1)" style="width:28px;height:28px;border-radius:8px;background:var(--paper-dim);border:1.5px solid var(--line);font-weight:800;font-size:16px;color:var(--ink);">−</button>'
-          + '<div style="font-weight:700;min-width:14px;text-align:center;">'+qty+'</div>'
-          + '<button onclick="changeQty(\''+m.id+'\',1)" style="width:28px;height:28px;border-radius:8px;background:var(--metal);border:none;font-weight:800;font-size:16px;color:var(--paper);">+</button></div>'
-        : '<button onclick="changeQty(\''+m.id+'\',1)" style="flex-shrink:0;width:36px;height:36px;border-radius:10px;background:var(--metal);color:var(--paper);font-weight:800;font-size:18px;">+</button>';
+          + (qty>0 ? '<div style="font-weight:700;min-width:14px;text-align:center;color:var(--ink-soft);font-size:13px;">×'+qty+'</div>' : '')
+          + '<button onclick="addItem(\''+m.id+'\')" style="width:36px;height:36px;border-radius:10px;background:var(--metal);color:var(--paper);font-weight:800;font-size:18px;">+</button></div>'
+        : (qty>0
+          ? '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">'
+            + '<button onclick="removeOneSimple(\''+m.id+'\')" style="width:28px;height:28px;border-radius:8px;background:var(--paper-dim);border:1.5px solid var(--line);font-weight:800;font-size:16px;color:var(--ink);">−</button>'
+            + '<div style="font-weight:700;min-width:14px;text-align:center;">'+qty+'</div>'
+            + '<button onclick="addItem(\''+m.id+'\')" style="width:28px;height:28px;border-radius:8px;background:var(--metal);border:none;font-weight:800;font-size:16px;color:var(--paper);">+</button></div>'
+          : '<button onclick="addItem(\''+m.id+'\')" style="flex-shrink:0;width:36px;height:36px;border-radius:10px;background:var(--metal);color:var(--paper);font-weight:800;font-size:18px;">+</button>');
       return '<div style="display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px;">'
         + '<div style="width:56px;height:56px;border-radius:10px;background:'+(m.swatch||"var(--copper)")+';flex-shrink:0;display:flex;align-items:center;justify-content:center;">'+icon(m.icon||"star")+'</div>'
         + '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">'
@@ -230,10 +351,16 @@
 
   function renderCart(){
     var lines = cartArr().map(function(l){
-      return '<div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line);">'
-        + '<div style="display:flex;flex-direction:column;gap:1px;"><div style="font-weight:700;font-size:14.5px;">'+l.qty+'× '+esc(l.item.name)+'</div>'
-        + '<div style="color:var(--ink-soft);font-size:12px;">'+money(l.item.price)+' each</div></div>'
-        + '<div style="font-weight:700;font-size:14.5px;">'+money(l.item.price*l.qty)+'</div></div>';
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line);gap:10px;">'
+        + '<div style="display:flex;flex-direction:column;gap:1px;min-width:0;">'
+        + '<div style="font-weight:700;font-size:14.5px;">'+esc(l.item.name)+'</div>'
+        + (l.modLabel ? '<div style="color:var(--copper-dark);font-size:12px;font-weight:600;">'+esc(l.modLabel)+'</div>' : '')
+        + '<div style="color:var(--ink-soft);font-size:12px;">'+money(l.unitPrice)+' each</div></div>'
+        + '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">'
+        + '<button onclick="changeLineQty(\''+l.key+'\',-1)" style="width:26px;height:26px;border-radius:7px;background:var(--paper-dim);border:1.5px solid var(--line);font-weight:800;font-size:15px;color:var(--ink);">−</button>'
+        + '<div style="font-weight:700;min-width:12px;text-align:center;">'+l.qty+'</div>'
+        + '<button onclick="changeLineQty(\''+l.key+'\',1)" style="width:26px;height:26px;border-radius:7px;background:var(--metal);border:none;font-weight:800;font-size:15px;color:var(--paper);">+</button>'
+        + '<div style="font-weight:700;font-size:14.5px;min-width:52px;text-align:right;">'+money(l.unitPrice*l.qty)+'</div></div></div>';
     }).join("");
     var etas = [["asap","ASAP"],["15","15 min"],["30","30 min"],["45","45 min"],["60","1 hour"]];
     var etaHtml = etas.map(function(e){
@@ -293,7 +420,7 @@
   }
 
   window.setCategory = function(c){ state.category=c; renderScreen(); };
-  window.changeQty = function(id, d){ state.cart[id] = Math.max(0,(state.cart[id]||0)+d); renderScreen(); };
+  window.changeLineQty = changeLineQty;
   window.setEta = function(e){ state.eta=e; renderScreen(); };
   window.setEtaCustom = function(v){ state.etaCustom = v; };
   window.setPay = function(p){ state.payMethod=p; renderScreen(); };
@@ -315,7 +442,13 @@
       var notesEl = document.getElementById("kitchenNotes");
       var orderDoc = {
         number: String(number),
-        items: cartArr().map(function(l){ return { name: l.item.name, qty: l.qty, price: l.item.price }; }),
+        items: cartArr().map(function(l){
+          return {
+            name: l.item.name, qty: l.qty, price: l.unitPrice,
+            modifiers: l.modLabel ? [l.modLabel] : [],
+            vat: (l.item.vat!==undefined ? l.item.vat : null), vatReview: !!l.item.vatReview
+          };
+        }),
         total: cartTotal(),
         etaMinutes: mins,
         etaLabel: etaLabelFor(mins),
