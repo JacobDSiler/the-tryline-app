@@ -1,0 +1,25 @@
+{
+  "name": "The Tryline — Kitchen Screen",
+  "short_name": "Tryline Kitchen",
+  "description": "Live kitchen order display for The Tryline",
+  "start_url": "/kitchen.html",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d2136",
+  "theme_color": "#0d2136",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -4,6 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The Tryline — Order</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
 <style>
   :root{
@@ -31,7 +35,7 @@
   }
   textarea{width:100%;min-height:56px;border-radius:10px;border:1.5px solid var(--line);padding:12px;font-family:inherit;font-size:13.5px;resize:none;}
   input[type="number"]{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:11px 13px;font-family:inherit;font-size:14px;}
-  .overlay{position:absolute;inset:0;background:rgba(13,33,54,0.72);display:flex;align-items:center;justify-content:center;z-index:50;padding:24px;}
+  .overlay{position:fixed;inset:0;background:rgba(13,33,54,0.72);display:flex;align-items:center;justify-content:center;z-index:9999;padding:24px;}
   .role-card{background:#fff;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;max-width:320px;width:100%;}
   .role-chip{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-weight:600;font-size:14px;width:100%;text-align:left;}
   .role-chip.active{border-color:var(--copper);background:#fdecee;}
@@ -47,6 +51,7 @@
   <a href="kitchen.html">Kitchen Screen</a>
   <a href="till.html">Staff Till</a>
   <a href="specials.html">Post a Special</a>
+  <a href="install.html">Get the App</a>
 </div>
 
 <div id="root">
@@ -77,6 +82,10 @@
   firebase.initializeApp(firebaseConfig);
   var db = firebase.firestore();
   var CLIENT = db.collection("clients").doc("tryline");
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+  }
 
   // ---------- Role (who's ordering) ----------
   var ROLES = [
