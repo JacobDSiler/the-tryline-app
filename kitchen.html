@@ -76,7 +76,6 @@
     #printArea .foot{ font-size:11px; text-align:center; margin-top:10px; }
   }
 </style>
-<script src="themes.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 </head>
@@ -294,7 +293,7 @@
         + modsHtml(li, "line");
     }).join("");
   }
-  function payTag(paid){ return '<span class="pay-tag" style="background:'+(paid?"#e5efe6":"#fdeee2")+';color:'+(paid?"#345c39":"#a25a2e")+';">'+(paid?"Paid":"Pay at hatch")+'</span>'; }
+  function payTag(paid){ return '<span class="pay-tag" style="background:'+(paid?"#e5efe6":"#fdeee2")+';color:'+(paid?"#345c39":"#a25a2e")+';">'+(paid?"Paid":"Pay at till")+'</span>'; }
   function roleTag(role){ return role ? '<span class="role-tag">'+esc(role)+'</span>' : ""; }
 
   function cardHtml(o, now, actionHtml){
@@ -368,7 +367,7 @@
       + itemsHtml(o.items).replace(/class="item-line"/g, 'class="line"')
       + (o.notes ? '<div class="note">"'+esc(o.notes)+'"</div>' : '')
       + '<hr>'
-      + '<div class="meta">'+(o.paid ? 'PAID' : 'PAY AT HATCH')+(o.role ? ' · '+esc(o.role) : '')+'</div>'
+      + '<div class="meta">'+(o.paid ? 'PAID' : 'PAY AT TILL')+(o.role ? ' · '+esc(o.role) : '')+'</div>'
       + '<div class="foot">Asked for: '+esc(o.requested)+'</div>';
   }
   function customerReceiptHtml(o, now){
@@ -379,7 +378,7 @@
       + itemsHtmlPriced(o.items)
       + '<hr>'
       + '<div class="line" style="display:flex;justify-content:space-between;"><span>Total</span><span>'+money(total)+'</span></div>'
-      + '<div class="meta">'+(o.paid ? 'PAID ONLINE' : 'PAID AT HATCH')+'</div>'
+      + '<div class="meta">'+(o.paid ? 'PAID ONLINE' : 'PAID AT TILL')+'</div>'
       + '<div class="foot">Thanks for stopping by The Tryline!</div>';
   }
   window.printTicket = function(id){ printOne(id, "ticket"); };

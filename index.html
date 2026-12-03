@@ -37,7 +37,6 @@
   .role-chip.active{border-color:var(--copper);background:#fdecee;}
   .role-pin{position:absolute;top:14px;right:14px;z-index:40;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.9);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--metal);box-shadow:0 2px 6px rgba(0,0,0,0.15);}
 </style>
-<script src="themes.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 </head>
@@ -404,14 +403,14 @@
       + '<div style="display:flex;justify-content:space-between;font-size:14px;"><span style="color:var(--ink-soft);">Order ('+cartCount()+' item'+(cartCount()===1?"":"s")+')</span><span style="font-weight:700;">'+money(cartTotal())+'</span></div>'
       + '<div style="display:flex;justify-content:space-between;font-size:14px;"><span style="color:var(--ink-soft);">Ready</span><span style="font-weight:700;">'+etaLabelFor(mins)+'</span></div></div>'
       + '<div style="display:flex;flex-direction:column;gap:10px;"><div style="font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-soft);">Pay</div>'
-      + payRow("online","Pay now by card","Apple Pay, Google Pay or card — nothing to hand over at the hatch")
-      + payRow("counter","Pay at the hatch","Card or cash when you collect") + '</div>'
+      + payRow("online","Pay now by card","Apple Pay, Google Pay or card — nothing to hand over at the till")
+      + payRow("counter","Pay at the till","Card or cash when you collect") + '</div>'
       + '<button class="btn-primary" id="placeOrderBtn" onclick="placeOrder()" style="width:100%;" '+(state.placing?"disabled":"")+'>'+(state.placing?"Sending your order…":"Place order · "+money(cartTotal()))+'</button></div>';
   }
 
   function renderConfirm(){
     var mins = etaMinutes();
-    var payStatus = state.payMethod==="online" ? "Paid online ✓" : "Pay "+money(cartTotal())+" at the hatch";
+    var payStatus = state.payMethod==="online" ? "Paid online ✓" : "Pay "+money(cartTotal())+" at the till";
     return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px;text-align:center;">'
       + '<div style="width:64px;height:64px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center;"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#eef1f4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
       + '<div class="display" style="font-size:28px;">Order sent!</div>'
