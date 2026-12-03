@@ -204,25 +204,42 @@
   // Live orders, loaded from Firestore and kept in sync in real time.
   var orders = [];
   var liveReady = false;
+  var firstSnapshotSeen = false; // true once the initial batch of already-open orders has loaded
+
+  function orderFromDoc(d){
+    var data = d.data();
+    return {
+      id: d.id,
+      number: data.number,
+      items: data.items || [],
+      paid: !!data.paid,
+      col: data.status,
+      requested: data.etaLabel || "",
+      role: data.role || "",
+      notes: data.notes || "",
+      dueAt: typeof data.dueAt === "number" ? data.dueAt : Date.now(),
+      readyAt: data.readyAt && data.readyAt.toMillis ? data.readyAt.toMillis() : (typeof data.readyAt === "number" ? data.readyAt : null)
+    };
+  }
 
   CLIENT.collection("orders")
     .where("status", "in", ["new","prep","ready"])
     .onSnapshot(function(snap){
-      orders = snap.docs.map(function(d){
-        var data = d.data();
-        return {
-          id: d.id,
-          number: data.number,
-          items: data.items || [],
-          paid: !!data.paid,
-          col: data.status,
-          requested: data.etaLabel || "",
-          role: data.role || "",
-          notes: data.notes || "",
-          dueAt: typeof data.dueAt === "number" ? data.dueAt : Date.now(),
-          readyAt: data.readyAt && data.readyAt.toMillis ? data.readyAt.toMillis() : (typeof data.readyAt === "number" ? data.readyAt : null)
-        };
-      });
+      orders = snap.docs.map(orderFromDoc);
+
+      // Auto-print the kitchen ticket the moment a genuinely new order
+      // arrives — not the existing ones this screen loads with on open
+      // (that first batch is just "already there", not "just placed"),
+      // and only the ticket, never the receipt; the receipt stays a
+      // manual tap for whoever's handing the order over.
+      if (firstSnapshotSeen) {
+        var newIds = snap.docChanges().filter(function(c){ return c.type === "added"; }).map(function(c){ return c.doc.id; });
+        // Space them out — printing two tickets back-to-back on the same
+        // job confuses some ESC/POS printers' auto-cutter timing.
+        newIds.forEach(function(id, i){ setTimeout(function(){ printOne(id, "ticket", true); }, i * 1200); });
+      }
+      firstSnapshotSeen = true;
+
       liveReady = true;
       document.getElementById("connBadge").textContent = "Live";
       render();
@@ -290,7 +307,10 @@
       + '<div>'+itemsHtml(o.items)+'</div>'
       + (o.notes ? '<div class="notes-line">"'+esc(o.notes)+'"</div>' : '')
       + actionHtml
-      + '<button class="print-btn" onclick="printBoth(\''+o.id+'\')">Print ticket + receipt</button>'
+      + '<div style="display:flex;gap:8px;">'
+        + '<button class="print-btn" style="flex:1;" onclick="printTicket(\''+o.id+'\')">Print ticket</button>'
+        + '<button class="print-btn" style="flex:1;" onclick="printReceipt(\''+o.id+'\')">Print receipt</button>'
+      + '</div>'
       + '</div>';
   }
 
@@ -363,9 +383,9 @@
   }
   window.printTicket = function(id){ printOne(id, "ticket"); };
   window.printReceipt = function(id){ printOne(id, "receipt"); };
-  function printOne(id, which){
+  function printOne(id, which, silent){
     var o = orders.filter(function(x){ return x.id === id; })[0];
-    if(!o){ alert("Couldn't find that order to print."); return; }
+    if(!o){ if(!silent) alert("Couldn't find that order to print."); return; }
     var now = Date.now();
     document.getElementById('printArea').innerHTML = which === "receipt" ? customerReceiptHtml(o, now) : kitchenTicketHtml(o, now);
     window.print();
@@ -382,18 +402,5 @@
   setInterval(render, 15000); // live countdown: colours and sort order shift on their own as time passes
 </script>
 
-<script defer src="markup-overlay.js?board=the-tryline&frame=full&root=%23root"></script>
-<script>
-(function(){
-  function dim(){
-    var b=document.querySelector('button.cpmk-ui');
-    if(!b || b.textContent.indexOf('Markup')<0) return;
-    b.style.opacity='0.5'; b.style.padding='7px 12px'; b.style.fontSize='12px'; b.style.boxShadow='0 2px 8px #0003';
-    b.addEventListener('pointerenter',function(){b.style.opacity='1';});
-    b.addEventListener('pointerleave',function(){b.style.opacity='0.5';});
-  }
-  var iv=setInterval(function(){ if(document.querySelector('button.cpmk-ui')){ dim(); clearInterval(iv); } }, 200);
-})();
-</script>
 </body>
 </html>

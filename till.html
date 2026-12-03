@@ -49,6 +49,26 @@
   .cart-bar .pill{background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.3);}
   .cart-bar .pill.active{background:var(--copper);color:#fff;border-color:var(--copper);}
 
+  /* Order queue — always visible down the side, whether staff are sitting
+     idle or mid-way through building a new order. This is the whole point
+     of a till screen: you should never have to leave what you're doing to
+     see what's already in the queue. */
+  .body-split{flex:1;display:flex;overflow:hidden;min-height:0;}
+  #screen{flex:1;display:flex;flex-direction:column;overflow-y:auto;min-width:0;}
+  .queue-sidebar{width:300px;flex-shrink:0;background:#0f2538;border-left:1.5px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;overflow-y:auto;padding:18px 16px;gap:12px;}
+  .queue-sidebar .q-title{color:#a9b8c4;font-weight:800;font-size:12.5px;text-transform:uppercase;letter-spacing:0.05em;flex-shrink:0;}
+  .queue-card{background:#fff;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:5px;flex-shrink:0;}
+  .queue-card .num{font-weight:800;font-size:16px;color:var(--ink);}
+  .queue-card .status{font-size:10.5px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;padding:3px 9px;border-radius:999px;color:#fff;white-space:nowrap;}
+  .queue-empty{color:#7c8d9c;font-style:italic;font-size:12.5px;padding:6px 0;}
+  @media (max-width:820px){
+    .body-split{flex-direction:column;}
+    .queue-sidebar{width:100%;max-height:150px;border-left:none;border-top:1.5px solid rgba(255,255,255,0.08);flex-direction:row;overflow-x:auto;overflow-y:hidden;align-items:flex-start;}
+    .queue-sidebar .q-title{white-space:nowrap;}
+    .queue-sidebar .q-list{display:flex;flex-direction:row;gap:10px;}
+    .queue-card{min-width:190px;}
+  }
+
   /* Access lock — same shared PIN as kitchen.html / specials.html. */
   #lockOverlay{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--metal-2);padding:24px;}
   .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;}
@@ -75,7 +95,10 @@
     <div class="display" style="color:#fff;font-size:24px;">The Tryline — Till</div>
     <div id="connBadge" style="color:#a9b8c4;font-size:12px;font-weight:600;"></div>
   </div>
-  <div id="screen" style="flex:1;display:flex;flex-direction:column;"></div>
+  <div class="body-split">
+    <div id="screen"></div>
+    <div class="queue-sidebar"><div class="q-title" id="queueTitle">Order queue</div><div class="q-list" id="queueList"></div></div>
+  </div>
 </div>
 
 <script>
@@ -334,21 +357,34 @@
   };
 
   // ---------- Rendering ----------
+  // The queue sidebar renders independently of the main screen and is
+  // always on screen — idle or mid-order — so staff never lose sight of
+  // what's already in progress while they're building a new order.
+  var QUEUE_STATUS = {
+    new:  { label: "New",       color: "#d81f35" },
+    prep: { label: "Preparing", color: "#d98c1f" },
+    ready:{ label: "Ready",     color: "#4c8a53" }
+  };
   function render(){
     document.getElementById("screen").innerHTML = view==="order" ? renderOrderView() : renderIdleView();
+    renderQueueSidebar();
+  }
+  function renderQueueSidebar(){
+    document.getElementById("queueTitle").textContent = "Order queue (" + liveOrders.length + ")";
+    document.getElementById("queueList").innerHTML = liveOrders.length ? liveOrders.map(function(o){
+      var names = o.items.map(function(li){ return li.qty+'× '+esc(li.name); }).join(", ");
+      var meta = QUEUE_STATUS[o.status] || { label: o.status, color: "#555" };
+      return '<div class="queue-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">'
+        + '<span class="num">#'+esc(o.number)+'</span>'
+        + '<span class="status" style="background:'+meta.color+';">'+meta.label+'</span></div>'
+        + '<div style="color:var(--ink-soft);font-size:12.5px;">'+names+'</div></div>';
+    }).join("") : '<div class="queue-empty">Nothing on right now.</div>';
   }
 
   function renderIdleView(){
-    var cards = liveOrders.length ? liveOrders.map(function(o){
-      var names = o.items.map(function(li){ return li.qty+'× '+esc(li.name); }).join(", ");
-      var statusLabel = { new:"New", prep:"Preparing", ready:"Ready" }[o.status] || o.status;
-      return '<div class="order-card"><div><div style="font-weight:800;font-size:15px;">#'+esc(o.number)+' — '+statusLabel+'</div>'
-        + '<div style="color:var(--ink-soft);font-size:12.5px;">'+names+'</div></div></div>';
-    }).join("") : '<div style="color:#a9b8c4;font-style:italic;padding:20px;">Nothing on right now.</div>';
-    return '<div style="flex:1;display:flex;flex-direction:column;gap:18px;padding:20px;">'
-      + '<button onclick="takeOrder()" style="background:var(--copper);color:#fff;border-radius:16px;padding:28px;font-size:22px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,0.25);">+ Take an order</button>'
-      + '<div class="display" style="color:#fff;font-size:15px;">Orders on right now</div>'
-      + '<div style="display:flex;flex-direction:column;gap:10px;">'+cards+'</div>'
+    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;">'
+      + '<button onclick="takeOrder()" style="background:var(--copper);color:#fff;border-radius:16px;padding:28px 40px;font-size:22px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,0.25);">+ Take an order</button>'
+      + '<div style="color:#7c8d9c;font-size:13px;">The queue on the right stays up to date as the kitchen works through it.</div>'
       + '</div>';
   }
 

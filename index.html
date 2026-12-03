@@ -501,27 +501,5 @@
   } catch(e){}
 </script>
 
-<script>
-// Feedback/markup tool is for the web demo only — never load it inside the
-// packaged native app, so real customers in the App Store / Play Store build
-// never see Sam & Jacob's internal review button.
-(function(){
-  if (window.Capacitor) return;
-  var s = document.createElement("script");
-  s.defer = true;
-  s.src = "markup-overlay.js?board=the-tryline&frame=phone&root=%23root";
-  document.body.appendChild(s);
-  s.onload = function(){
-    function dim(){
-      var b=document.querySelector('button.cpmk-ui');
-      if(!b || b.textContent.indexOf('Markup')<0) return;
-      b.style.opacity='0.5'; b.style.padding='7px 12px'; b.style.fontSize='12px'; b.style.boxShadow='0 2px 8px #0003';
-      b.addEventListener('pointerenter',function(){b.style.opacity='1';});
-      b.addEventListener('pointerleave',function(){b.style.opacity='0.5';});
-    }
-    var iv=setInterval(function(){ if(document.querySelector('button.cpmk-ui')){ dim(); clearInterval(iv); } }, 200);
-  };
-})();
-</script>
 </body>
 </html>
