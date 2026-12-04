@@ -197,6 +197,30 @@
   // identical to what was hardcoded into index.html/till.html before this
   // screen existed, so turning this on changes nothing for customers until
   // someone actually edits something here). ----------
+  // Icon + swatch colour per item, matched by id — kept here (not just in
+  // index.html's own offline fallback) so every item, including ones
+  // seeded long before these fields existed, ends up with the right
+  // picture instead of falling back to a plain red star. See the repair
+  // pass below the menu listener.
+  var ICON_SWATCH = {
+    latte: {icon:"cup", swatch:"#3f2a1d"}, cappuccino: {icon:"cup", swatch:"#4a3222"},
+    americano: {icon:"cup", swatch:"#5a3826"}, "flat-white": {icon:"cup", swatch:"#3f2a1d"},
+    mocha: {icon:"cup", swatch:"#6b3a2a"}, espresso: {icon:"cup", swatch:"#2e1d12"},
+    "double-espresso": {icon:"cup", swatch:"#2e1d12"}, "hot-chocolate": {icon:"cup", swatch:"#6b3a2a"},
+    "kidz-hot-chocolate": {icon:"cup", swatch:"#8a4a2e"}, babyccino: {icon:"cup", swatch:"#a25a2e"},
+    tea: {icon:"cup", swatch:"#7a5a2e"}, "iced-coffee": {icon:"cup", swatch:"#3a5f6b"},
+    bottles: {icon:"cup", swatch:"#2f4858"}, cans: {icon:"cup", swatch:"#2f4858"},
+    "capri-sun": {icon:"cup", swatch:"#3a5f6b"}, water: {icon:"cup", swatch:"#4a7a8c"},
+    monster: {icon:"cup", swatch:"#1f3a1f"}, toastie: {icon:"food", swatch:"#8a4a2e"},
+    "sausage-rolls": {icon:"food", swatch:"#a25a2e"}, cookies: {icon:"food", swatch:"#8a6a2e"},
+    croissants: {icon:"food", swatch:"#b38b3f"}, bars: {icon:"food", swatch:"#6b4a2e"},
+    crisps: {icon:"food", swatch:"#6b6b4f"}, sweets: {icon:"food", swatch:"#6b6b4f"}
+  };
+  // Fallback for a brand-new item staff add themselves, keyed by which
+  // category it lives in, so it still gets a sensible colour/icon rather
+  // than defaulting to a red star.
+  var CATEGORY_DEFAULT_ICON = { hot: {icon:"cup", swatch:"#3f2a1d"}, cold: {icon:"cup", swatch:"#2f4858"}, food: {icon:"food", swatch:"#8a6a2e"} };
+
   var DEFAULT_MENU = {
     categories: [
       { id: "hot", label: "Hot", items: [
@@ -239,6 +263,14 @@
       ]}
     }
   };
+  // Stamp the icon/swatch onto every default item too, so a brand-new
+  // first-ever seed already has them (not just the repair pass below).
+  DEFAULT_MENU.categories.forEach(function(cat){
+    cat.items.forEach(function(item){
+      var ref = ICON_SWATCH[item.id] || CATEGORY_DEFAULT_ICON[cat.id];
+      if(ref){ item.icon = ref.icon; item.swatch = ref.swatch; }
+    });
+  });
 
   var menu = null; // live working copy, written to Firestore on every change
 
@@ -289,6 +321,21 @@
       menu = doc.data();
       menu.categories = menu.categories || [];
       menu.modifierGroups = menu.modifierGroups || {};
+      // One-time repair for items seeded before icon/swatch existed —
+      // without this they fall back to a plain red star everywhere
+      // instead of the right coloured cup/food icon. Runs itself the
+      // next time anyone opens this screen; saves once if it changed
+      // anything, so it only ever does real work once per item.
+      var repaired = false;
+      menu.categories.forEach(function(cat){
+        cat.items.forEach(function(item){
+          if(!item.icon || !item.swatch){
+            var ref = ICON_SWATCH[item.id] || CATEGORY_DEFAULT_ICON[cat.id];
+            if(ref){ item.icon = item.icon || ref.icon; item.swatch = item.swatch || ref.swatch; repaired = true; }
+          }
+        });
+      });
+      if(repaired) saveMenu();
     } else if (menu === null) {
       // First-ever load, nothing in Firestore yet — seed it so the
       // ordering app and till have something to read from immediately.

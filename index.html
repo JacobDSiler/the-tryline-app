@@ -47,6 +47,8 @@
      the customer page. See checkStaffRedirect()/openStaffGate() below. */
   .staff-gate{position:absolute;right:10px;bottom:8px;z-index:30;width:24px;height:24px;border-radius:50%;background:rgba(22,35,47,0.08);display:flex;align-items:center;justify-content:center;font-size:12px;opacity:0.4;}
   .staff-gate:active{opacity:0.9;}
+  .back-to-till{display:none;align-items:center;gap:6px;background:none;border:none;color:#a9b8c4;font-weight:700;font-size:13px;padding:4px 8px 4px 0;margin-bottom:4px;align-self:flex-start;}
+  .back-to-till.show{display:flex;}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -56,6 +58,7 @@
 <div id="root">
   <button class="role-pin" id="rolePin" onclick="openRolePicker()" title="Who's ordering?">👤</button>
   <div style="background:var(--metal);padding:22px 20px 18px;display:flex;flex-direction:column;gap:2px;flex-shrink:0;">
+    <button id="backToTill" class="back-to-till" onclick="location.href='/till.html'">&larr; Back to Till</button>
     <div style="display:flex;align-items:center;justify-content:space-between;">
       <div class="display" style="color:var(--paper);font-size:24px;line-height:1;">The Tryline</div>
       <div style="width:34px;height:34px;border-radius:50%;background:var(--copper);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
@@ -102,7 +105,12 @@
     // A staff member can deliberately look at this page from the "View
     // Customer App Screen" link on the staff pages without being bounced
     // straight back to the till — that link adds ?preview=1.
-    if(/[?&]preview=1\b/.test(location.search)){ document.documentElement.style.visibility = "visible"; return; }
+    if(/[?&]preview=1\b/.test(location.search)){
+      document.documentElement.style.visibility = "visible";
+      var backBtn = document.getElementById("backToTill");
+      if(backBtn) backBtn.classList.add("show");
+      return;
+    }
     var saved; try{ saved = localStorage.getItem(STAFF_KEY); }catch(e){ saved = null; }
     if(!saved){ document.documentElement.style.visibility = "visible"; return; }
     var settled = false;
