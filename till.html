@@ -30,6 +30,7 @@
   .demo-nav{position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
   .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
+  .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
   #root{display:none;min-height:calc(100vh - 40px);flex-direction:column;}
   .header{background:var(--metal);padding:18px 22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;flex-shrink:0;}
   .pill{border-radius:999px;padding:10px 20px;font-weight:700;font-size:15px;border:1.5px solid var(--line);background:#fff;}
@@ -124,11 +125,9 @@
   <a href="kitchen.html">Kitchen Screen</a>
   <a href="till.html" class="on">Staff Till</a>
   <a href="specials.html">Post a Special</a>
-<<<<<<< HEAD
   <a href="menu.html">Edit Menu</a>
-=======
-  <a href="install.html">Get the App</a>
->>>>>>> 84f333e673ea4bdfdf989e66b169939ac27b2a3e
+  <a href="index.html?preview=1">View Customer App Screen</a>
+  <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
 </div>
 
 <div id="lockOverlay"></div>
@@ -160,6 +159,45 @@
   firebase.initializeApp(firebaseConfig);
   var db = firebase.firestore();
   var CLIENT = db.collection("clients").doc("tryline");
+
+  // New-order bell — a synthesized chime (no audio file to ship or cache)
+  // that plays whenever an order newly arrives in the live queue below.
+  // Muted state is shared across every staff screen via localStorage, so
+  // muting it here also mutes it on the Kitchen Screen etc.
+  var SOUND_KEY = "tryline_sound_muted";
+  function soundMuted(){ try{ return localStorage.getItem(SOUND_KEY) === "1"; }catch(e){ return false; } }
+  function renderSoundIcon(){
+    var btn = document.getElementById("soundToggle");
+    if(!btn) return;
+    var muted = soundMuted();
+    btn.textContent = muted ? "🔇" : "🔊";
+    btn.title = muted ? "New-order sound is OFF — tap to unmute" : "New-order sound is ON — tap to mute";
+  }
+  window.toggleStaffSound = function(){
+    try{ localStorage.setItem(SOUND_KEY, soundMuted() ? "0" : "1"); }catch(e){}
+    renderSoundIcon();
+  };
+  var audioCtx = null;
+  function primeAudio(){ try{ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==="suspended") audioCtx.resume(); }catch(e){} }
+  document.addEventListener("click", primeAudio, {once:true});
+  function playOrderChime(){
+    if (soundMuted()) return;
+    try{
+      primeAudio();
+      var now = audioCtx.currentTime;
+      [880, 1320].forEach(function(freq, i){
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "sine"; osc.frequency.value = freq;
+        var start = now + i*0.14;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.35, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + 0.55);
+      });
+    }catch(e){ /* audio unavailable — never let this block order handling */ }
+  }
+  renderSoundIcon();
 
   function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
   function money(n){ return "€"+Number(n||0).toFixed(2); }
@@ -340,6 +378,7 @@
     // when someone at the counter actually wants one).
     if (firstQueueSnapshotSeen) {
       var newIds = snap.docChanges().filter(function(c){ return c.type === "added"; }).map(function(c){ return c.doc.id; });
+      if (newIds.length) playOrderChime();
       newIds.forEach(function(id, i){ setTimeout(function(){ printOne(id, "ticket", true); }, i * 1200); });
     }
     firstQueueSnapshotSeen = true;

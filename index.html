@@ -7,10 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0d2136">
 <link rel="icon" href="icons/icon-192.png">
-<<<<<<< HEAD
 <link rel="shortcut icon" href="icons/tryline.ico">
-=======
->>>>>>> 84f333e673ea4bdfdf989e66b169939ac27b2a3e
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
 <style>
@@ -20,7 +17,6 @@
     --copper:#d81f35; --copper-dark:#a8172a; --ok:#4c7a53;
   }
   *{box-sizing:border-box;}
-  html{visibility:hidden;} /* held hidden briefly so a staff device can redirect to the till screen before the customer menu ever flashes up — see checkStaffRedirect() */
   html,body{margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
   a{color:var(--copper);}
   .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
@@ -57,17 +53,6 @@
 </head>
 <body>
 
-<<<<<<< HEAD
-=======
-<div class="demo-nav">
-  <a href="index.html" class="on">Customer App</a>
-  <a href="kitchen.html">Kitchen Screen</a>
-  <a href="till.html">Staff Till</a>
-  <a href="specials.html">Post a Special</a>
-  <a href="install.html">Get the App</a>
-</div>
-
->>>>>>> 84f333e673ea4bdfdf989e66b169939ac27b2a3e
 <div id="root">
   <button class="role-pin" id="rolePin" onclick="openRolePicker()" title="Who's ordering?">👤</button>
   <div style="background:var(--metal);padding:22px 20px 18px;display:flex;flex-direction:column;gap:2px;flex-shrink:0;">
@@ -102,7 +87,6 @@
     window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
   }
 
-<<<<<<< HEAD
   // ---------- Staff gate (discreet) ----------
   // This page is customer-facing by default — no visible staff links at
   // all. The only way in is the small, easy-to-miss button bottom-right of
@@ -115,6 +99,10 @@
   var STAFF_FALLBACK_PIN = "1337";
   function activeStaffPin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : STAFF_FALLBACK_PIN; }
   (function checkStaffRedirect(){
+    // A staff member can deliberately look at this page from the "View
+    // Customer App Screen" link on the staff pages without being bounced
+    // straight back to the till — that link adds ?preview=1.
+    if(/[?&]preview=1\b/.test(location.search)){ document.documentElement.style.visibility = "visible"; return; }
     var saved; try{ saved = localStorage.getItem(STAFF_KEY); }catch(e){ saved = null; }
     if(!saved){ document.documentElement.style.visibility = "visible"; return; }
     var settled = false;
@@ -159,8 +147,6 @@
     });
   };
 
-=======
->>>>>>> 84f333e673ea4bdfdf989e66b169939ac27b2a3e
   // ---------- Role (who's ordering) ----------
   var ROLES = [
     { id: "player", label: "Player" },
