@@ -4,9 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The Tryline — Kitchen Screen</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest-kitchen.json">
 <meta name="theme-color" content="#0d2136">
 <link rel="icon" href="icons/icon-192.png">
+<link rel="shortcut icon" href="icons/tryline.ico">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <script>
   if ("serviceWorker" in navigator) {
@@ -21,9 +22,12 @@
     --ink:#16232f; --ink-soft:#4d5c68; --paper:#ffffff; --paper-dim:#eef1f4;
     --metal:#14304a; --metal-2:#0d2136; --line:#dde3e8;
     --copper:#d81f35; --copper-dark:#a8172a;
-    --green-bg:#e3f0e4; --green-tx:#1e5b2c; --green-bd:#4c8a53;
-    --amber-bg:#fdedd2; --amber-tx:#8a5a13; --amber-bd:#d98c1f;
-    --red-bg:#fbe1de; --red-tx:#9c2a20; --red-bd:#c0392b;
+    /* Solid, saturated fills (not pale tints) so proximity to the ETA
+       reads as a color at a glance from a few feet away, not something
+       you have to read the text of to notice. */
+    --green-bg:#2f9e44; --green-tx:#ffffff; --green-bd:#2f9e44;
+    --amber-bg:#f08c00; --amber-tx:#ffffff; --amber-bd:#f08c00;
+    --red-bg:#e03131; --red-tx:#ffffff; --red-bd:#e03131;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;background:var(--metal-2);color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
@@ -45,7 +49,17 @@
   .notes-line{font-size:12.5px;color:var(--copper-dark);font-weight:600;font-style:italic;}
   .action-btn{border-radius:9px;padding:12px;font-size:15px;font-weight:800;letter-spacing:0.03em;width:100%;}
   .print-btn{border-radius:9px;padding:10px;font-size:13px;font-weight:700;letter-spacing:0.02em;width:100%;background:var(--paper-dim);color:var(--ink-soft);border:1px solid var(--line);}
+  .clear-btn{border-radius:9px;padding:10px;font-size:12.5px;font-weight:700;letter-spacing:0.02em;width:100%;background:none;color:#8a8a86;border:1px dashed #4a4a46;}
   @media (max-width:900px){ .board{grid-template-columns:1fr;} .col{max-height:none;} }
+
+  /* A mild pulse on the badge once an order is overdue — a glow, not a
+     flicker, so it draws the eye from across the kitchen without being
+     jarring or distracting to stare at. */
+  @keyframes overdue-pulse{
+    0%, 100% { box-shadow: 0 0 0 rgba(224,49,49,0); }
+    50% { box-shadow: 0 0 16px 2px rgba(224,49,49,0.55); }
+  }
+  .eta-badge.overdue{ animation: overdue-pulse 1.8s ease-in-out infinite; }
 
   /* Access lock — kept up until the right PIN is entered (or set, the very
      first time). Once entered correctly it's remembered on this browser
@@ -82,10 +96,10 @@
 <body>
 
 <div class="demo-nav">
-  <a href="index.html">Customer App</a>
   <a href="kitchen.html" class="on">Kitchen Screen</a>
   <a href="till.html">Staff Till</a>
   <a href="specials.html">Post a Special</a>
+  <a href="menu.html">Edit Menu</a>
 </div>
 
 <div id="lockOverlay"></div>
@@ -143,7 +157,6 @@
     document.getElementById("lockOverlay").innerHTML =
       '<div class="lock-card">'
       + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
-      + '<div style="font-size:12.5px;color:var(--ink-soft);">New here? Try 1337 — you can set a real PIN once you\'re in.</div>'
       + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
       + '<div class="lock-err">'+(errMsg||"")+'</div>'
       + '<button onclick="submitLock()">Unlock</button>'
@@ -259,15 +272,15 @@
     return "green";
   }
 
+  function fmtClock(ms){ return new Date(ms).toLocaleTimeString("en-IE",{hour:"2-digit",minute:"2-digit"}); }
+
+  // A clock time ("Due 14:23") tells staff exactly when, at a glance,
+  // against the live clock already shown up top — "in 15 min" doesn't,
+  // since it keeps counting down and says nothing about the actual time.
+  // The color (see urgency()) is what carries "how soon" now, not the text.
   function etaLabel(o, now){
-    if (o.col === "ready") {
-      var waited = Math.round((now - (o.readyAt||now)) / min);
-      return waited <= 0 ? "Ready just now" : "Ready " + waited + " min ago";
-    }
-    var remain = Math.round((o.dueAt - now) / min);
-    if (remain > 0) return "Due in " + remain + " min";
-    if (remain === 0) return "Due now";
-    return Math.abs(remain) + " min overdue";
+    if (o.col === "ready") return "Ready " + fmtClock(o.readyAt||now);
+    return "Due " + fmtClock(o.dueAt);
   }
 
   var COLORS = {
@@ -300,7 +313,7 @@
     var u = urgency(o, now);
     var c = COLORS[u];
     return '<div class="card">'
-      + '<div class="eta-badge" style="background:'+c.bg+';color:'+c.tx+';"><span>'+etaLabel(o, now)+'</span>'+payTag(o.paid)+'</div>'
+      + '<div class="eta-badge'+(u==="red"?" overdue":"")+'" style="background:'+c.bg+';color:'+c.tx+';"><span>'+etaLabel(o, now)+'</span>'+payTag(o.paid)+'</div>'
       + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">'
         + '<div class="display" style="font-size:22px;">#'+esc(o.number)+'</div>'
         + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;"><div class="requested">Asked for: '+esc(o.requested)+'</div>'+roleTag(o.role)+'</div></div>'
@@ -311,6 +324,7 @@
         + '<button class="print-btn" style="flex:1;" onclick="printTicket(\''+o.id+'\')">Print ticket</button>'
         + '<button class="print-btn" style="flex:1;" onclick="printReceipt(\''+o.id+'\')">Print receipt</button>'
       + '</div>'
+      + '<button class="clear-btn" onclick="clearOrder(\''+o.id+'\',\''+esc(o.number)+'\')">Clear order (no-show / mistake)</button>'
       + '</div>';
   }
 
@@ -351,6 +365,17 @@
     CLIENT.collection("orders").doc(id).update(update).catch(function(err){
       console.error("advance failed", err);
       alert("Couldn't update that order — check your connection and try again.");
+    });
+  };
+
+  // No-show / mis-entered order — pulls it off every live screen (the
+  // Firestore query only watches new/prep/ready) without deleting the
+  // record, so it still exists for reporting if you ever need to look back.
+  window.clearOrder = function(id, number){
+    if(!confirm("Clear order #"+number+"? This removes it from the queue — use this for no-shows or mistakes, not completed orders.")) return;
+    CLIENT.collection("orders").doc(id).update({ status: "cancelled", updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(function(err){
+      console.error("clear failed", err);
+      alert("Couldn't clear that order — check your connection and try again.");
     });
   };
 

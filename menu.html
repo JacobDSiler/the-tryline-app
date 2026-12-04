@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Tryline — Edit Menu</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="shortcut icon" href="icons/tryline.ico">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+  }
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ink:#16232f; --ink-soft:#4d5c68; --paper:#ffffff; --paper-dim:#eef1f4;
+    --metal:#14304a; --metal-2:#0d2136; --line:#dde3e8;
+    --copper:#d81f35; --copper-dark:#a8172a; --ok:#4c7a53;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  input,select{font-family:inherit;font-size:14px;border-radius:8px;border:1.5px solid var(--line);padding:9px 11px;}
+  .demo-nav{position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
+  .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
+  .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
+  #root{display:none;width:100%;max-width:880px;margin:24px auto 60px;padding:0 16px;flex-direction:column;gap:28px;}
+
+  .panel{background:#fff;border-radius:14px;padding:20px 22px;box-shadow:0 2px 10px rgba(0,0,0,0.08);display:flex;flex-direction:column;gap:14px;}
+  .panel-title{font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-soft);display:flex;justify-content:space-between;align-items:center;gap:10px;}
+  .cat-label-input{font-family:'Anton',system-ui,sans-serif;text-transform:uppercase;font-size:18px;border:none;background:none;padding:2px 4px;width:auto;min-width:80px;}
+  .cat-label-input:focus{outline:1.5px solid var(--copper);border-radius:6px;}
+
+  .item-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line);}
+  .item-row:last-child{border-bottom:none;}
+  .item-row input[type="text"]{flex:1;min-width:130px;}
+  .item-row input[type="number"]{width:84px;}
+  .item-row select{width:90px;}
+  .mod-check{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-soft);background:var(--paper-dim);border-radius:999px;padding:5px 10px;white-space:nowrap;}
+  .mod-check input{width:auto;padding:0;}
+  .review-check{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--copper-dark);white-space:nowrap;}
+  .review-check input{width:auto;padding:0;}
+  .del-btn{background:none;color:#b5433a;font-weight:700;font-size:13px;padding:6px 10px;border-radius:8px;}
+  .del-btn:hover{background:#fdecee;}
+  .add-row{display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;}
+  .add-row input{flex:1;min-width:120px;}
+  .add-btn{background:var(--metal);color:#fff;border-radius:8px;padding:9px 16px;font-weight:700;font-size:13px;white-space:nowrap;}
+  .add-cat-btn, .add-group-btn{align-self:flex-start;background:none;color:var(--copper-dark);font-weight:700;font-size:13.5px;padding:8px 4px;}
+
+  .group-card{border:1.5px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;}
+  .group-head{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+  .opt-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .opt-row input[type="text"]{flex:1;min-width:100px;}
+  .opt-row input[type="number"]{width:78px;}
+
+  #saveFlash{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--metal);color:#fff;font-weight:700;font-size:13px;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity 0.25s;pointer-events:none;z-index:700;}
+  #saveFlash.show{opacity:1;}
+
+  #lockOverlay{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#e9edf1;padding:24px;}
+  .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;}
+  .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
+  .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;}
+  .lock-err{color:var(--copper-dark);font-size:12.5px;font-weight:600;text-align:center;min-height:16px;}
+
+  .head{background:var(--metal);padding:22px;margin-bottom:4px;}
+  .head .display{color:#fff;font-size:22px;}
+  .head .sub{color:#a9b8c4;font-size:12.5px;margin-top:4px;}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+<div class="demo-nav">
+  <a href="kitchen.html">Kitchen Screen</a>
+  <a href="till.html">Staff Till</a>
+  <a href="specials.html">Post a Special</a>
+  <a href="menu.html" class="on">Edit Menu</a>
+</div>
+
+<div id="lockOverlay"></div>
+
+<div id="root">
+  <div class="head">
+    <div class="display">Edit Menu</div>
+    <div class="sub">Changes save instantly and show up live on the ordering app and till within a few seconds — no redeploy, nothing to ask Jacob for.</div>
+  </div>
+  <div id="categories"></div>
+  <button class="add-cat-btn" onclick="addCategory()">+ Add a category</button>
+  <div class="panel">
+    <div class="panel-title"><span>Modifiers (e.g. syrups)</span></div>
+    <div id="groups"></div>
+    <button class="add-group-btn" onclick="addModGroup()">+ Add a modifier group</button>
+  </div>
+</div>
+
+<div id="saveFlash">Saved</div>
+
+<script>
+  // ---------- Firebase ----------
+  var firebaseConfig = {
+    apiKey: "AIzaSyAbc7L05f4q6GRD6IhMkMXQ2S50pPMrNcc",
+    authDomain: "prime-management-clients.firebaseapp.com",
+    projectId: "prime-management-clients",
+    storageBucket: "prime-management-clients.firebasestorage.app",
+    messagingSenderId: "704357986960",
+    appId: "1:704357986960:web:ea68af88543ac56fd3de15",
+    measurementId: "G-50Y0Q0QD8T"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var db = firebase.firestore();
+  var CLIENT = db.collection("clients").doc("tryline");
+  var MENU_DOC = CLIENT.collection("meta").doc("menu");
+
+  function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
+  function slugify(s){ return String(s||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"") || ("x"+Date.now()); }
+  function uniqueId(base, existingIds){ var id = slugify(base); var n = 2; var tryId = id; while(existingIds.indexOf(tryId) > -1){ tryId = id + "-" + n; n++; } return tryId; }
+
+  // ---------- Access lock (shared staff PIN) ----------
+  var ACCESS_DOC = CLIENT.collection("meta").doc("access");
+  var LOCAL_KEY = "tryline_staff_pin";
+  var FALLBACK_PIN = "1337";
+  function activePin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : FALLBACK_PIN; }
+  function showLock(errMsg){
+    document.getElementById("lockOverlay").innerHTML =
+      '<div class="lock-card">'
+      + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
+      + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
+      + '<div class="lock-err">'+(errMsg||"")+'</div>'
+      + '<button onclick="submitLock()">Unlock</button>'
+      + '</div>';
+    document.getElementById("lockInput").focus();
+  }
+  window.submitLock = function(){
+    var val = (document.getElementById("lockInput").value || "").trim();
+    if(!val){ showLock("Enter a PIN first."); return; }
+    ACCESS_DOC.get().then(function(doc){
+      if(val === activePin(doc)){ try{ localStorage.setItem(LOCAL_KEY, val); }catch(e){} unlockUI(); }
+      else { showLock("That's not it — try again."); }
+    }).catch(function(){ showLock("Couldn't check that — check your connection and try again."); });
+  };
+  function unlockUI(){
+    document.getElementById("lockOverlay").style.display = "none";
+    document.getElementById("root").style.display = "flex";
+  }
+  (function checkAccess(){
+    var saved; try{ saved = localStorage.getItem(LOCAL_KEY); }catch(e){ saved = null; }
+    ACCESS_DOC.get().then(function(doc){
+      if(saved && saved === activePin(doc)){ unlockUI(); return; }
+      showLock();
+    }).catch(function(){
+      if(saved){ unlockUI(); } else { showLock("No connection yet — try again once you're online."); }
+    });
+  })();
+
+  // ---------- Default menu (seeded once, first time this doc doesn't exist —
+  // identical to what was hardcoded into index.html/till.html before this
+  // screen existed, so turning this on changes nothing for customers until
+  // someone actually edits something here). ----------
+  var DEFAULT_MENU = {
+    categories: [
+      { id: "hot", label: "Hot", items: [
+        { id: "latte", name: "Latte", price: 3.70, vat: 9, modifiers: ["syrup"] },
+        { id: "cappuccino", name: "Cappuccino", price: 3.70, vat: 9, modifiers: ["syrup"] },
+        { id: "americano", name: "Americano", price: 3.20, vat: 9, modifiers: ["syrup"] },
+        { id: "flat-white", name: "Flat White", price: 3.70, vat: 9, modifiers: ["syrup"] },
+        { id: "mocha", name: "Mocha", price: 3.90, vat: 9, modifiers: ["syrup"] },
+        { id: "espresso", name: "Espresso", price: 2.70, vat: 9, modifiers: [] },
+        { id: "double-espresso", name: "Double Espresso", price: 3.20, vat: 9, modifiers: [] },
+        { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, vat: 9, modifiers: ["syrup"] },
+        { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, vat: 9, modifiers: ["syrup"] },
+        { id: "babyccino", name: "Babyccino", price: 1.70, vat: 9, modifiers: [] },
+        { id: "tea", name: "Tea", price: 2.20, vat: 9, modifiers: [], desc: "Barry's" }
+      ]},
+      { id: "cold", label: "Cold", items: [
+        { id: "iced-coffee", name: "Iced Coffee", price: 4.00, vat: 23, vatReview: true, modifiers: ["syrup"] },
+        { id: "bottles", name: "Bottles", price: 3.00, vat: 23, modifiers: [] },
+        { id: "cans", name: "Cans", price: 2.20, vat: 23, modifiers: [] },
+        { id: "capri-sun", name: "Capri-Sun", price: 1.70, vat: 23, modifiers: [] },
+        { id: "water", name: "Water", price: 2.00, vat: 23, modifiers: [] },
+        { id: "monster", name: "Monster", price: 3.95, vat: 23, modifiers: [] }
+      ]},
+      { id: "food", label: "Food", items: [
+        { id: "toastie", name: "Toastie", price: 6.50, vat: 9, vatReview: true, modifiers: [], desc: "Ham & cheese or plain" },
+        { id: "sausage-rolls", name: "Sausage Rolls (4x)", price: 3.50, vat: 0, vatReview: true, modifiers: [] },
+        { id: "cookies", name: "Cookies", price: 2.00, vat: 13.5, vatReview: true, modifiers: [] },
+        { id: "croissants", name: "Croissants", price: 2.30, vat: 13.5, vatReview: true, modifiers: [] },
+        { id: "bars", name: "Bars", price: 2.50, vat: 23, vatReview: true, modifiers: [] },
+        { id: "crisps", name: "Crisps", price: 2.00, vat: 23, modifiers: [], desc: "Ask for flavours" },
+        { id: "sweets", name: "Sweets", price: 2.00, vat: 23, modifiers: [], desc: "Ask what's in stock" }
+      ]}
+    ],
+    modifierGroups: {
+      syrup: { id: "syrup", label: "Add a syrup?", options: [
+        { id: "none", label: "No syrup", price: 0 },
+        { id: "vanilla", label: "Vanilla", price: 0.50 },
+        { id: "hazelnut", label: "Hazelnut", price: 0.50 },
+        { id: "caramel", label: "Caramel", price: 0.50 }
+      ]}
+    }
+  };
+
+  var menu = null; // live working copy, written to Firestore on every change
+
+  MENU_DOC.onSnapshot(function(doc){
+    if(doc.exists){
+      menu = doc.data();
+      menu.categories = menu.categories || [];
+      menu.modifierGroups = menu.modifierGroups || {};
+    } else if (menu === null) {
+      // First-ever load, nothing in Firestore yet — seed it so the
+      // ordering app and till have something to read from immediately.
+      menu = JSON.parse(JSON.stringify(DEFAULT_MENU));
+      saveMenu();
+    }
+    render();
+  }, function(err){
+    console.error("menu listener error", err);
+  });
+
+  var saveTimer = null;
+  function saveMenu(){
+    MENU_DOC.set(Object.assign({}, menu, { updatedAt: firebase.firestore.FieldValue.serverTimestamp() }))
+      .then(flashSaved)
+      .catch(function(err){ console.error("menu save failed", err); alert("Couldn't save that change — check your connection and try again."); });
+  }
+  function flashSaved(){
+    var el = document.getElementById("saveFlash");
+    el.classList.add("show");
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function(){ el.classList.remove("show"); }, 1200);
+  }
+
+  function allCategoryIds(){ return menu.categories.map(function(c){return c.id;}); }
+  function allItemIdsIn(cat){ return cat.items.map(function(i){return i.id;}); }
+  function allGroupIds(){ return Object.keys(menu.modifierGroups); }
+
+  // ---------- Mutations (each one saves immediately) ----------
+  window.setCatLabel = function(catId, label){
+    var cat = menu.categories.filter(function(c){return c.id===catId;})[0];
+    if(cat){ cat.label = label; saveMenu(); }
+  };
+  window.removeCategory = function(catId){
+    var cat = menu.categories.filter(function(c){return c.id===catId;})[0];
+    if(!cat) return;
+    if(!confirm('Remove the "'+cat.label+'" category and all '+cat.items.length+' item(s) in it? This can\'t be undone.')) return;
+    menu.categories = menu.categories.filter(function(c){return c.id!==catId;});
+    saveMenu(); render();
+  };
+  window.addCategory = function(){
+    var label = prompt("New category name (e.g. \"Desserts\"):");
+    if(!label) return;
+    var id = uniqueId(label, allCategoryIds());
+    menu.categories.push({ id: id, label: label.trim(), items: [] });
+    saveMenu(); render();
+  };
+  window.setItemField = function(catId, itemId, field, value){
+    var cat = menu.categories.filter(function(c){return c.id===catId;})[0];
+    var item = cat && cat.items.filter(function(i){return i.id===itemId;})[0];
+    if(!item) return;
+    if(field === "price") item.price = Math.max(0, parseFloat(value)||0);
+    else if(field === "vat") item.vat = parseFloat(value);
+    else if(field === "vatReview") item.vatReview = !!value;
+    else item[field] = value;
+    saveMenu();
+  };
+  window.toggleItemModifier = function(catId, itemId, groupId, on){
+    var cat = menu.categories.filter(function(c){return c.id===catId;})[0];
+    var item = cat && cat.items.filter(function(i){return i.id===itemId;})[0];
+    if(!item) return;
+    item.modifiers = item.modifiers || [];
+    var has = item.modifiers.indexOf(groupId) > -1;
+    if(on && !has) item.modifiers.push(groupId);
+    if(!on && has) item.modifiers = item.modifiers.filter(function(g){return g!==groupId;});
+    saveMenu();
+  };
+  window.removeItem = function(catId, itemId, name){
+    if(!confirm('Remove "'+name+'" from the menu?')) return;
+    var cat = menu.categories.filter(function(c){return c.id===catId;})[0];
+    if(!cat) return;
+    cat.items = cat.items.filter(function(i){return i.id!==itemId;});
+    saveMenu(); render();
+  };
+  window.addItem = function(catId){
+    var nameInput = document.getElementById("newName-"+catId);
+    var priceInput = document.getElementById("newPrice-"+catId);
+    var name = (nameInput.value||"").trim();
+    var price = parseFloat(priceInput.value);
+    if(!name){ alert("Give it a name first."); return; }
+    if(isNaN(price) || price < 0){ alert("Give it a price (e.g. 3.50)."); return; }
+    var cat = menu.categories.filter(function(c){return c.id===catId;})[0];
+    if(!cat) return;
+    var id = uniqueId(name, allItemIdsIn(cat));
+    cat.items.push({ id: id, name: name, price: price, vat: 23, vatReview: true, modifiers: [] });
+    nameInput.value = ""; priceInput.value = "";
+    saveMenu(); render();
+  };
+
+  window.addModGroup = function(){
+    var label = prompt("New modifier group name (e.g. \"Milk type\"):");
+    if(!label) return;
+    var id = uniqueId(label, allGroupIds());
+    menu.modifierGroups[id] = { id: id, label: label.trim(), options: [{ id: "default", label: "Default", price: 0 }] };
+    saveMenu(); render();
+  };
+  window.removeModGroup = function(groupId){
+    var g = menu.modifierGroups[groupId];
+    if(!g) return;
+    if(!confirm('Remove the "'+g.label+'" modifier group? Any items using it will just lose that option.')) return;
+    delete menu.modifierGroups[groupId];
+    menu.categories.forEach(function(cat){
+      cat.items.forEach(function(item){
+        if(item.modifiers) item.modifiers = item.modifiers.filter(function(g2){return g2!==groupId;});
+      });
+    });
+    saveMenu(); render();
+  };
+  window.setGroupLabel = function(groupId, label){
+    var g = menu.modifierGroups[groupId];
+    if(g){ g.label = label; saveMenu(); }
+  };
+  window.setOptionField = function(groupId, optId, field, value){
+    var g = menu.modifierGroups[groupId];
+    var opt = g && g.options.filter(function(o){return o.id===optId;})[0];
+    if(!opt) return;
+    if(field === "price") opt.price = Math.max(0, parseFloat(value)||0);
+    else opt[field] = value;
+    saveMenu();
+  };
+  window.removeOption = function(groupId, optId){
+    var g = menu.modifierGroups[groupId];
+    if(!g) return;
+    if(g.options.length <= 1){ alert("A modifier group needs at least one option — remove the whole group instead if you don't need it."); return; }
+    g.options = g.options.filter(function(o){return o.id!==optId;});
+    saveMenu(); render();
+  };
+  window.addOption = function(groupId){
+    var labelInput = document.getElementById("newOptLabel-"+groupId);
+    var priceInput = document.getElementById("newOptPrice-"+groupId);
+    var label = (labelInput.value||"").trim();
+    var price = parseFloat(priceInput.value);
+    if(!label){ alert("Give it a name first (e.g. \"Oat milk\")."); return; }
+    if(isNaN(price)) price = 0;
+    var g = menu.modifierGroups[groupId];
+    if(!g) return;
+    var id = uniqueId(label, g.options.map(function(o){return o.id;}));
+    g.options.push({ id: id, label: label, price: price });
+    labelInput.value = ""; priceInput.value = "";
+    saveMenu(); render();
+  };
+
+  // ---------- Rendering ----------
+  var VAT_RATES = [0, 9, 13.5, 23];
+
+  function itemRowHtml(cat, item){
+    var vatOpts = VAT_RATES.map(function(r){ return '<option value="'+r+'" '+(item.vat===r?"selected":"")+'>'+r+'%</option>'; }).join("");
+    var groupChips = Object.keys(menu.modifierGroups).map(function(gid){
+      var g = menu.modifierGroups[gid];
+      var on = (item.modifiers||[]).indexOf(gid) > -1;
+      return '<label class="mod-check"><input type="checkbox" '+(on?"checked":"")+' onchange="toggleItemModifier(\''+cat.id+'\',\''+item.id+'\',\''+gid+'\',this.checked)"> '+esc(g.label)+'</label>';
+    }).join("");
+    return '<div class="item-row">'
+      + '<input type="text" value="'+esc(item.name)+'" onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'name\',this.value)" aria-label="Item name">'
+      + '<input type="number" step="0.05" min="0" value="'+Number(item.price||0).toFixed(2)+'" onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'price\',this.value)" aria-label="Price">'
+      + '<select onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'vat\',this.value)" aria-label="VAT rate">'+vatOpts+'</select>'
+      + '<label class="review-check"><input type="checkbox" '+(item.vatReview?"checked":"")+' onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'vatReview\',this.checked)"> VAT unsure</label>'
+      + groupChips
+      + '<button class="del-btn" onclick="removeItem(\''+cat.id+'\',\''+item.id+'\',\''+esc(item.name).replace(/'/g,"")+'\')">Remove</button>'
+      + '</div>';
+  }
+
+  function categoryHtml(cat){
+    var rows = cat.items.map(function(item){ return itemRowHtml(cat, item); }).join("") || '<div style="color:var(--ink-soft);font-size:13px;font-style:italic;padding:8px 0;">No items in this category yet.</div>';
+    return '<div class="panel">'
+      + '<div class="panel-title">'
+        + '<input class="cat-label-input" value="'+esc(cat.label)+'" onchange="setCatLabel(\''+cat.id+'\',this.value)" aria-label="Category name">'
+        + '<button class="del-btn" onclick="removeCategory(\''+cat.id+'\')">Remove category</button>'
+      + '</div>'
+      + rows
+      + '<div class="add-row">'
+        + '<input type="text" id="newName-'+cat.id+'" placeholder="New item name">'
+        + '<input type="number" step="0.05" min="0" id="newPrice-'+cat.id+'" placeholder="Price" style="max-width:100px;">'
+        + '<button class="add-btn" onclick="addItem(\''+cat.id+'\')">+ Add item</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function groupHtml(g){
+    var opts = g.options.map(function(o){
+      return '<div class="opt-row">'
+        + '<input type="text" value="'+esc(o.label)+'" onchange="setOptionField(\''+g.id+'\',\''+o.id+'\',\'label\',this.value)" aria-label="Option name">'
+        + '<input type="number" step="0.05" min="0" value="'+Number(o.price||0).toFixed(2)+'" onchange="setOptionField(\''+g.id+'\',\''+o.id+'\',\'price\',this.value)" aria-label="Extra price">'
+        + '<button class="del-btn" onclick="removeOption(\''+g.id+'\',\''+o.id+'\')">Remove</button>'
+        + '</div>';
+    }).join("");
+    return '<div class="group-card">'
+      + '<div class="group-head">'
+        + '<input class="cat-label-input" style="font-size:15px;" value="'+esc(g.label)+'" onchange="setGroupLabel(\''+g.id+'\',this.value)" aria-label="Modifier group name">'
+        + '<button class="del-btn" onclick="removeModGroup(\''+g.id+'\')">Remove group</button>'
+      + '</div>'
+      + opts
+      + '<div class="add-row">'
+        + '<input type="text" id="newOptLabel-'+g.id+'" placeholder="New option (e.g. Oat milk)">'
+        + '<input type="number" step="0.05" min="0" id="newOptPrice-'+g.id+'" placeholder="Extra €" style="max-width:90px;">'
+        + '<button class="add-btn" onclick="addOption(\''+g.id+'\')">+ Add option</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function render(){
+    if(!menu) return;
+    document.getElementById("categories").innerHTML = menu.categories.map(categoryHtml).join("");
+    document.getElementById("groups").innerHTML = Object.keys(menu.modifierGroups).map(function(gid){ return groupHtml(menu.modifierGroups[gid]); }).join("") || '<div style="color:var(--ink-soft);font-size:13px;font-style:italic;">No modifier groups yet.</div>';
+  }
+</script>
+
+</body>
+</html>
