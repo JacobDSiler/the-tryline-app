@@ -4,15 +4,15 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The Tryline — Staff Till</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#0d2136">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="shortcut icon" href="icons/tryline.ico">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="shortcut icon" href="/icons/tryline.ico">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
     });
   }
 </script>
@@ -108,12 +108,17 @@
       width:72mm; margin:0; padding:0;
       font-family:'Oswald',system-ui,sans-serif; color:#000;
     }
+    #printArea .brand{ font-family:'Anton',system-ui,sans-serif; font-size:14px; letter-spacing:0.04em; margin:0; text-align:center; }
     #printArea h1{ font-family:'Anton',system-ui,sans-serif; font-size:20px; margin:0 0 4px; text-align:center; }
     #printArea .meta{ font-size:11px; text-align:center; margin-bottom:8px; }
     #printArea hr{ border:none; border-top:1px dashed #000; margin:8px 0; }
     #printArea .line{ font-size:14px; font-weight:700; margin:3px 0; }
     #printArea .note{ font-size:12px; font-style:italic; margin-top:6px; }
     #printArea .foot{ font-size:11px; text-align:center; margin-top:10px; }
+    #printArea .qr-wrap{ text-align:center; margin-top:10px; }
+    #printArea .qr-wrap img{ width:90px; height:90px; }
+    #printArea .qr-wrap .cta{ font-size:11px; font-weight:700; margin-top:4px; }
+    #printArea .qr-wrap .cta-sub{ font-size:9.5px; color:#444; margin-top:1px; }
   }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -159,6 +164,25 @@
   firebase.initializeApp(firebaseConfig);
   var db = firebase.firestore();
   var CLIENT = db.collection("clients").doc("tryline");
+
+  // Loyalty points config — read-only here, set up on the Edit Menu screen.
+  // Used on the printed customer receipt below: the QR code (which always
+  // shows) and the reward line (only when loyalty is turned on).
+  var LOYALTY_DOC = CLIENT.collection("meta").doc("loyalty");
+  var loyalty = { enabled:false, pointsPerEuro:1, rewardPoints:10, rewardLabel:"a free coffee" };
+  LOYALTY_DOC.onSnapshot(function(doc){
+    if(doc.exists){
+      var d = doc.data();
+      loyalty.enabled = !!d.enabled;
+      loyalty.pointsPerEuro = typeof d.pointsPerEuro === "number" ? d.pointsPerEuro : 1;
+      loyalty.rewardPoints = typeof d.rewardPoints === "number" ? d.rewardPoints : 10;
+      loyalty.rewardLabel = d.rewardLabel || "a free coffee";
+    }
+  }, function(err){ console.error("loyalty listener error", err); });
+  // Points straight at the live ordering app — scanning it opens the
+  // customer's own phone there. Baked in as a data: image so the receipt
+  // prints correctly even if the kiosk is briefly offline.
+  var APP_QR_DATA_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAN4AAADeAQAAAAB6HIMaAAACBklEQVR4Xu1YMW7EMAyTagMdfT+4pzg/6JOK/swB+iB7PECBClIp2qGHTkU1nIcgvtxA0BRFWV3uruPp/jeRx8ffSBCf+E9x9xnv3Vrw3S0jfd0d8KqIXgD4eZ7gcx626iZLD0KtIrawrb+dyr8S30V6lW6y6+WzuP4V0E/rO6D9dh21QcDnSocWB+4UrcteZbP18m7ALCunbndVRZWt10LdytoOVeghHbfisWYv7tLcfRieWPkcTHz28FsTkTaAGRXHX1JyC+m6s0EAJ7pDG2Um7A7g1tqACTS35sUHVDE7thm5HcWHSQ+QBg0Mn5KV28gJPHpyS+RiGXMCFGsNZMaKYFN8pEw1QCttCHNXIC+BPKNun2Rt8AFGRLxzS2Gk7A5wrV4YbiFa5gQLr0jnCQBk8NiBVru2urYD2WakTIwsK/qto7KiTaDEUuoWIOlachYXjRfSTayEZzLss/vc9fpmIrecGWzSuBhpBN3h7L8puUXtw6/CdWkO8Aemx3yeQKf6fDLZktW0iZF+y2Q7IF13lltPmxM4O7DKeLHwlccSdoelqlopWr2cPobW0EbGuWzirqbAu0IAeLILJ62ysAJrCAl0XSC2rJ5AtOfgENmGN3gJUw0UGstkiO/H1REam1cb+e5vwWEkGUoXCQG3Cnl1y7kMDsahjEMERJtRt/q4yf+zGekDGf+RmWW5pMwAAAAASUVORK5CYII=";
 
   // New-order bell — a synthesized chime (no audio file to ship or cache)
   // that plays whenever an order newly arrives in the live queue below.
@@ -392,7 +416,8 @@
   // and prints straight to it, no tap needed. See kitchen.html for the
   // identical ticket/receipt layout.
   function kitchenTicketHtml(o, now){
-    return '<h1>KITCHEN</h1>'
+    return '<div class="brand">THE TRYLINE</div>'
+      + '<h1>KITCHEN</h1>'
       + '<div class="meta">Order #'+esc(o.number)+' — '+new Date(now).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})+'</div>'
       + '<hr>'
       + printItemsHtml(o.items)
@@ -403,14 +428,22 @@
   }
   function customerReceiptHtml(o, now){
     var total = (o.items||[]).reduce(function(s,li){ return s+(li.price||0)*(li.qty||0); }, 0);
-    return '<h1>The Tryline</h1>'
-      + '<div class="meta">Receipt — Order #'+esc(o.number)+' — '+new Date(now).toLocaleDateString('en-IE')+' '+new Date(now).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})+'</div>'
+    var qrCta = loyalty.enabled
+      ? 'Scan to order next time &amp; earn points'
+      : 'Scan to order from your phone next time';
+    var qrSub = loyalty.enabled
+      ? 'Collect '+loyalty.rewardPoints+' points for '+esc(loyalty.rewardLabel)
+      : '';
+    return '<div class="brand">THE TRYLINE</div>'
+      + '<h1>Receipt</h1>'
+      + '<div class="meta">Order #'+esc(o.number)+' — '+new Date(now).toLocaleDateString('en-IE')+' '+new Date(now).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})+'</div>'
       + '<hr>'
       + printItemsHtmlPriced(o.items)
       + '<hr>'
       + '<div class="line" style="display:flex;justify-content:space-between;"><span>Total</span><span>'+money(total)+'</span></div>'
       + '<div class="meta">'+(o.paid ? 'PAID ONLINE' : 'PAID AT TILL')+'</div>'
-      + '<div class="foot">Thanks for stopping by The Tryline!</div>';
+      + '<div class="foot">Thanks for stopping by The Tryline!</div>'
+      + '<div class="qr-wrap"><img src="'+APP_QR_DATA_URI+'" alt="Scan to order"><div class="cta">'+qrCta+'</div>'+(qrSub ? '<div class="cta-sub">'+qrSub+'</div>' : '')+'</div>';
   }
   window.printTicket = function(id){ printOne(id, "ticket"); };
   window.printReceipt = function(id){ printOne(id, "receipt"); };

@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The Tryline — Edit Menu</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#0d2136">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="shortcut icon" href="icons/tryline.ico">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="shortcut icon" href="/icons/tryline.ico">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <script>
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+    window.addEventListener("load", function(){ navigator.serviceWorker.register("/sw.js").catch(function(){}); });
   }
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
@@ -59,6 +59,14 @@
   .opt-row input[type="text"]{flex:1;min-width:100px;}
   .opt-row input[type="number"]{width:78px;}
 
+  .loy-sub{color:var(--ink-soft);font-size:12.5px;margin-top:-6px;}
+  .loy-toggle{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;}
+  .loy-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .loy-row label{font-size:13px;color:var(--ink-soft);min-width:150px;}
+  .loy-row input[type="number"]{width:72px;}
+  .loy-row input[type="text"]{flex:1;min-width:160px;}
+  .loy-preview{background:var(--paper-dim);border-radius:10px;padding:10px 14px;font-size:12.5px;color:var(--ink-soft);}
+
   #saveFlash{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--metal);color:#fff;font-weight:700;font-size:13px;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity 0.25s;pointer-events:none;z-index:700;}
   #saveFlash.show{opacity:1;}
 
@@ -99,6 +107,10 @@
     <div class="panel-title"><span>Modifiers (e.g. syrups)</span></div>
     <div id="groups"></div>
     <button class="add-group-btn" onclick="addModGroup()">+ Add a modifier group</button>
+  </div>
+  <div class="panel">
+    <div class="panel-title"><span>Loyalty points</span></div>
+    <div id="loyaltyPanel"></div>
   </div>
 </div>
 
@@ -229,6 +241,48 @@
   };
 
   var menu = null; // live working copy, written to Firestore on every change
+
+  // ---------- Loyalty points ----------
+  // Entirely optional and off by default. When turned on, every order
+  // placed through the customer's own phone (via the QR code on their
+  // receipt) earns points on that device, with no account or sign-up.
+  // Staff till orders don't earn points since there's no customer device
+  // to track them on.
+  var LOYALTY_DOC = CLIENT.collection("meta").doc("loyalty");
+  var loyalty = { enabled:false, pointsPerEuro:1, rewardPoints:10, rewardLabel:"a free coffee" };
+  LOYALTY_DOC.onSnapshot(function(doc){
+    if(doc.exists){
+      var d = doc.data();
+      loyalty.enabled = !!d.enabled;
+      loyalty.pointsPerEuro = typeof d.pointsPerEuro === "number" ? d.pointsPerEuro : 1;
+      loyalty.rewardPoints = typeof d.rewardPoints === "number" ? d.rewardPoints : 10;
+      loyalty.rewardLabel = d.rewardLabel || "a free coffee";
+    }
+    renderLoyalty();
+  }, function(err){ console.error("loyalty listener error", err); });
+
+  window.setLoyaltyField = function(field, value){
+    if(field === "enabled") loyalty.enabled = !!value;
+    else if(field === "pointsPerEuro") loyalty.pointsPerEuro = Math.max(0, parseFloat(value)||0);
+    else if(field === "rewardPoints") loyalty.rewardPoints = Math.max(1, parseInt(value,10)||1);
+    else if(field === "rewardLabel") loyalty.rewardLabel = value.slice(0,80);
+    LOYALTY_DOC.set(Object.assign({}, loyalty, { updatedAt: firebase.firestore.FieldValue.serverTimestamp() }))
+      .then(flashSaved)
+      .catch(function(err){ console.error("loyalty save failed", err); alert("Couldn't save that change — check your connection and try again."); });
+    renderLoyalty();
+  };
+
+  function renderLoyalty(){
+    var el = document.getElementById("loyaltyPanel");
+    if(!el) return;
+    el.innerHTML =
+        '<label class="loy-toggle"><input type="checkbox" '+(loyalty.enabled?"checked":"")+' onchange="setLoyaltyField(\'enabled\',this.checked)"> Loyalty points are '+(loyalty.enabled?"ON":"OFF")+'</label>'
+      + '<div class="loy-sub">When on, every receipt gets a QR code customers can scan to order from their own phone — orders placed that way earn points automatically, no sign-up needed. Staff till orders don\'t earn points.</div>'
+      + '<div class="loy-row"><label>Points per €1 spent</label><input type="number" min="0" step="1" value="'+loyalty.pointsPerEuro+'" onchange="setLoyaltyField(\'pointsPerEuro\',this.value)"></div>'
+      + '<div class="loy-row"><label>Points needed for a reward</label><input type="number" min="1" step="1" value="'+loyalty.rewardPoints+'" onchange="setLoyaltyField(\'rewardPoints\',this.value)"></div>'
+      + '<div class="loy-row"><label>Reward description</label><input type="text" value="'+esc(loyalty.rewardLabel)+'" placeholder="e.g. a free coffee" onchange="setLoyaltyField(\'rewardLabel\',this.value)"></div>'
+      + '<div class="loy-preview">Customers will see: "⭐ 0 / '+loyalty.rewardPoints+' points — '+esc(loyalty.rewardLabel)+'"</div>';
+  }
 
   MENU_DOC.onSnapshot(function(doc){
     if(doc.exists){
