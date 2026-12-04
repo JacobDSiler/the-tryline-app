@@ -361,6 +361,7 @@
   var category = "hot";
   var cart = {}; // key "<itemId>::<sorted modifier ids>" -> {itemId, qty, modLabel, unitPrice}
   var modifierSelection = {};
+  var editingFromKey = null; // set while the modifier sheet is editing an existing cart line, not adding a fresh one
   var eta = "asap";
   var paid = true; // staff orders default to "payment taken" since it's usually taken right there
   var placing = false;
@@ -544,7 +545,7 @@
     var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
     renderModifierSheet(itemId, item, itemModifierGroups(item));
   };
-  window.closeModifiers = function(){ var el=document.getElementById("modOverlay"); if(el) el.remove(); };
+  window.closeModifiers = function(){ var el=document.getElementById("modOverlay"); if(el) el.remove(); editingFromKey = null; };
   window.confirmModifiers = function(itemId){
     var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
     var groups = itemModifierGroups(item);
@@ -555,10 +556,42 @@
       modIds.push(g.id+":"+o.id);
       if(o.price>0){ labels.push(o.label); extra+=o.price; }
     });
+    var fromKey = editingFromKey;
+    editingFromKey = null;
     closeModifiers();
+    // Editing one cup already in the cart: pull one unit off the old line
+    // (removing it entirely if that was the last one) and add a fresh unit
+    // with the newly-chosen add-ons — covers "actually, make that hazelnut,
+    // and add whipped cream" after the item's already been tapped in.
+    if(fromKey) changeLineQty(fromKey, -1);
     addLine(itemId, modIds, labels, extra);
   };
   window.changeLineQty = changeLineQty;
+
+  // Lets staff add or change a drink's add-ons AFTER it's already in the
+  // cart — the common real order of events ("a latte... oh, can you add
+  // caramel syrup and whipped cream? actually make it hazelnut") rather
+  // than forcing add-ons to be picked before the item is even added.
+  window.editLineMods = function(key){
+    var line = cart[key];
+    if(!line) return;
+    var item = allMenuItems().filter(function(m){return m.id===line.itemId;})[0];
+    if(!item) return;
+    var groups = itemModifierGroups(item);
+    if(!groups.length) return;
+    modifierSelection = {};
+    groups.forEach(function(g){ modifierSelection[g.id] = g.options[0].id; });
+    // Pre-select whatever this cup already has, parsed back out of the
+    // cart key ("<itemId>::<groupId>:<optionId>,<groupId>:<optionId>"),
+    // so editing starts from the current choice instead of resetting it.
+    var modPart = key.split("::")[1] || "";
+    modPart.split(",").forEach(function(pair){
+      var parts = pair.split(":");
+      if(parts.length===2 && modifierSelection.hasOwnProperty(parts[0])) modifierSelection[parts[0]] = parts[1];
+    });
+    editingFromKey = key;
+    renderModifierSheet(item.id, item, groups);
+  };
 
   function etaMinutesFor(e){ return e==="asap" ? 0 : parseInt(e,10); }
   function etaLabelFor(mins){
@@ -677,8 +710,12 @@
     }).join("");
     var count = cartCount();
     var cartLines = cartArr().map(function(l){
+      var lineHasMods = itemModifierGroups(l.item).length > 0;
+      var lineAddonsBtn = lineHasMods
+        ? '<button onclick="editLineMods(\''+l.key+'\')" style="background:rgba(255,255,255,0.18);color:#fff;font-size:10px;font-weight:700;border-radius:999px;padding:3px 8px;margin-left:6px;white-space:nowrap;">+ Add-ons</button>'
+        : '';
       return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.12);">'
-        + '<div style="color:#fff;font-size:13px;"><strong>'+l.qty+'×</strong> '+esc(l.item.name)+(l.modLabel?' <span style="color:#f4c2cb;">('+esc(l.modLabel)+')</span>':'')+'</div>'
+        + '<div style="color:#fff;font-size:13px;display:flex;align-items:center;flex-wrap:wrap;"><strong>'+l.qty+'×</strong>&nbsp;'+esc(l.item.name)+(l.modLabel?' <span style="color:#f4c2cb;">('+esc(l.modLabel)+')</span>':'')+lineAddonsBtn+'</div>'
         + '<div style="display:flex;align-items:center;gap:6px;">'
         + '<button onclick="changeLineQty(\''+l.key+'\',-1)" style="width:24px;height:24px;border-radius:6px;background:rgba(255,255,255,0.15);color:#fff;font-weight:800;">−</button>'
         + '<button onclick="changeLineQty(\''+l.key+'\',1)" style="width:24px;height:24px;border-radius:6px;background:rgba(255,255,255,0.3);color:#fff;font-weight:800;">+</button>'
