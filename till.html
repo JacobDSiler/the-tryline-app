@@ -515,22 +515,28 @@
     if(!item) return;
     var groups = itemModifierGroups(item);
     if(!groups.length){ addLine(itemId, [], [], 0); return; }
+    // Nothing pre-ticked here (unlike the customer app's gentle default
+    // nudge) — staff are adding exactly what the customer asked for, not
+    // being suggested anything.
     modifierSelection = {};
-    groups.forEach(function(g){ modifierSelection[g.id] = g.options[0].id; });
+    groups.forEach(function(g){ modifierSelection[g.id] = []; });
     renderModifierSheet(itemId, item, groups);
   };
   function renderModifierSheet(itemId, item, groups){
     var existing = document.getElementById("modOverlay"); if(existing) existing.remove();
     var groupsHtml = groups.map(function(g){
       var chips = g.options.map(function(o){
-        var on = modifierSelection[g.id]===o.id;
+        var on = (modifierSelection[g.id]||[]).indexOf(o.id) > -1;
         return '<button class="chip '+(on?"active":"")+'" onclick="pickModifier(\''+itemId+'\',\''+g.id+'\',\''+o.id+'\')">'
           + esc(o.label) + (o.price>0 ? ' (+'+money(o.price)+')' : '') + '</button>';
       }).join("");
       return '<div style="display:flex;flex-direction:column;gap:8px;"><div style="font-weight:800;font-size:14px;">'+esc(g.label)+'</div>'
         + '<div style="display:flex;flex-direction:column;gap:8px;">'+chips+'</div></div>';
     }).join("");
-    var extra = groups.reduce(function(sum,g){ var o=g.options.filter(function(x){return x.id===modifierSelection[g.id];})[0]; return sum+(o?o.price:0); },0);
+    var extra = groups.reduce(function(sum,g){
+      var sel = modifierSelection[g.id] || [];
+      return sum + g.options.filter(function(o){return sel.indexOf(o.id)>-1;}).reduce(function(s,o){return s+o.price;},0);
+    },0);
     var html = '<div class="overlay" id="modOverlay"><div class="sheet">'
       + '<div class="display" style="font-size:20px;">'+esc(item.name)+'</div>'
       + groupsHtml
@@ -540,8 +546,16 @@
     var div = document.createElement("div"); div.innerHTML = html;
     document.body.appendChild(div.firstChild);
   }
+  // Toggles one option on/off within its group instead of replacing
+  // whatever was picked before — lets staff tick several options in the
+  // same group (all the syrups, say) as well as across groups (syrup AND
+  // whipped cream AND marshmallows), matching however the customer
+  // actually orders.
   window.pickModifier = function(itemId, groupId, optionId){
-    modifierSelection[groupId] = optionId;
+    modifierSelection[groupId] = modifierSelection[groupId] || [];
+    var sel = modifierSelection[groupId];
+    var idx = sel.indexOf(optionId);
+    if(idx > -1) sel.splice(idx,1); else sel.push(optionId);
     var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
     renderModifierSheet(itemId, item, itemModifierGroups(item));
   };
@@ -551,10 +565,12 @@
     var groups = itemModifierGroups(item);
     var modIds=[], labels=[], extra=0;
     groups.forEach(function(g){
-      var o=g.options.filter(function(x){return x.id===modifierSelection[g.id];})[0];
-      if(!o) return;
-      modIds.push(g.id+":"+o.id);
-      if(o.price>0){ labels.push(o.label); extra+=o.price; }
+      var sel = modifierSelection[g.id] || [];
+      g.options.forEach(function(o){
+        if(sel.indexOf(o.id) === -1) return;
+        modIds.push(g.id+":"+o.id);
+        if(o.price>0){ labels.push(o.label); extra+=o.price; }
+      });
     });
     var fromKey = editingFromKey;
     editingFromKey = null;
@@ -580,14 +596,15 @@
     var groups = itemModifierGroups(item);
     if(!groups.length) return;
     modifierSelection = {};
-    groups.forEach(function(g){ modifierSelection[g.id] = g.options[0].id; });
+    groups.forEach(function(g){ modifierSelection[g.id] = []; });
     // Pre-select whatever this cup already has, parsed back out of the
-    // cart key ("<itemId>::<groupId>:<optionId>,<groupId>:<optionId>"),
-    // so editing starts from the current choice instead of resetting it.
+    // cart key ("<itemId>::<groupId>:<optionId>,<groupId>:<optionId>,..." -
+    // now possibly several entries per group), so editing starts from the
+    // current choices instead of resetting them.
     var modPart = key.split("::")[1] || "";
     modPart.split(",").forEach(function(pair){
       var parts = pair.split(":");
-      if(parts.length===2 && modifierSelection.hasOwnProperty(parts[0])) modifierSelection[parts[0]] = parts[1];
+      if(parts.length===2 && modifierSelection.hasOwnProperty(parts[0])) modifierSelection[parts[0]].push(parts[1]);
     });
     editingFromKey = key;
     renderModifierSheet(item.id, item, groups);

@@ -1,36 +1,31 @@
-The Tryline - website update #6 (fixed modifier group order on Edit Menu)
+The Tryline - website update #7 (add-ons are now additive, not one-per-group)
 =========================================================================
 
 What's new in this zip
 -------------------------
-1. FIX: on the Edit Menu screen, modifier groups ("Add a syrup?", "Add a
-   topping?", "Pizza Toppings", etc.) and the checkboxes next to each
-   item used to reshuffle order every time anything was saved. That
-   wasn't random - Firestore doesn't guarantee the order of a saved
-   object's keys, only arrays, so the groups could come back in a
-   different order on every read. Now the order is tracked explicitly
-   (a plain list, which Firestore DOES keep in order) and stays fixed
-   once set - new groups you add go on the end, and removing one just
-   removes it. Existing menus pick up this fix automatically the next
-   time anyone opens Edit Menu; nothing needs to be re-entered.
+1. FIX: syrups and toppings used to be "pick one" within each group -
+   choosing Caramel replaced Vanilla, picking Whipped cream replaced
+   "No topping". Now every option is its own on/off choice, so a
+   customer (or the order you key in for them) can have all the
+   syrups AND whipped cream AND marshmallows at once if that's what
+   they want - same on the till and the customer's own ordering
+   screen. Matches how people actually order: "caramel and hazelnut
+   syrup, whipped cream, lots of it, and cocoa powder on top" is now
+   just ticking four boxes, not something the app has to be talked
+   out of.
 
-2. FIX: on the Staff Till, you can now add or change a drink's add-ons
-   after it's already in the order, not just before - each cart line
-   for an item with add-ons gets its own "+ Add-ons" button, pre-filled
-   with whatever's already chosen. (From update #5 - included again
-   here since this zip replaces it.)
+   This applies to the toppings/syrup groups as they stand today, and
+   to anything you add later too - no limit on how many options from
+   how many groups can be combined on one item.
 
-3. Service worker cache bumped again so staff devices pick this up on
-   next load instead of serving an old cached version.
+2. Everything from update #6 is still included: the fixed modifier
+   group order on Edit Menu, add-ons after the item's already in the
+   cart, fast single-tap add on the till, ticket/receipt headers + QR
+   code, loyalty points, sound toggle, icon fix, preview "Back to
+   Till" button, and the absolute-path/blank-screen fixes.
 
-Everything from earlier updates is still included: fast single-tap add
-on the till, the toppings add-on group on hot chocolates, ticket/receipt
-headers + QR code, loyalty points, sound toggle, icon fix, preview
-"Back to Till" button, and the absolute-path/blank-screen fixes.
-
-Not included here: the menu.html build-script fix (scripts/sync-www.js)
-- you already made that edit straight on GitHub, so it's live on origin
-and doesn't need to come through a zip.
+3. Service worker cache bumped again so staff and customer devices
+   pick this up on next load instead of serving an old cached version.
 
 How to install (same method as before)
 ------------------------------------------
@@ -39,7 +34,9 @@ How to install (same method as before)
 3. git clone https://github.com/JacobDSiler/the-tryline-app.git
 4. Copy these 6 files into the fresh clone, overwriting when asked.
 5. git add -A
-   git commit -m "Fix modifier group order reshuffling on Edit Menu; till add-ons after the fact"
+   git commit -m "Add-ons are additive (multi-select) instead of one choice per group"
    git push
 6. Check Netlify's Deploys tab to confirm the build picks it up.
-7. Restart the watcher with start-watcher.cmd if you use it.
+7. Restart the watcher with start-watcher.cmd if you use it - with the
+   deploy.ps1 fix from before, it'll now pull any GitHub-only commits
+   in automatically before it pushes yours.
