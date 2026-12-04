@@ -569,10 +569,11 @@
     var catsHtml = MENU_CATEGORIES.map(function(c){ return '<button class="pill '+(category===c.id?"active":"")+'" onclick="setCategory(\''+c.id+'\')">'+esc(c.label)+'</button>'; }).join("");
     var list = (categoryById(category)||{items:[]}).items;
     var gridHtml = list.map(function(m){
+      var available = m.available !== false;
       var qty = itemQtyTotal(m.id);
       return '<div class="grid-item">'
         + (qty>0 ? '<div class="qty-badge">'+qty+'</div>' : '')
-        + '<button class="big-btn" onclick="tapItem(\''+m.id+'\')"><span>'+esc(m.name)+'</span><span class="price">'+money(m.price)+'</span></button></div>';
+        + '<button class="big-btn" onclick="'+(available?'tapItem(\''+m.id+'\')':'')+'" '+(available?'':'disabled style="opacity:0.45;"')+'><span>'+esc(m.name)+(available?'':' · Sold out')+'</span><span class="price">'+money(m.price)+'</span></button></div>';
     }).join("");
     var count = cartCount();
     var cartLines = cartArr().map(function(l){

@@ -266,6 +266,7 @@
     if(field === "price") item.price = Math.max(0, parseFloat(value)||0);
     else if(field === "vat") item.vat = parseFloat(value);
     else if(field === "vatReview") item.vatReview = !!value;
+    else if(field === "available") item.available = !!value;
     else item[field] = value;
     saveMenu();
   };
@@ -364,11 +365,13 @@
       var on = (item.modifiers||[]).indexOf(gid) > -1;
       return '<label class="mod-check"><input type="checkbox" '+(on?"checked":"")+' onchange="toggleItemModifier(\''+cat.id+'\',\''+item.id+'\',\''+gid+'\',this.checked)"> '+esc(g.label)+'</label>';
     }).join("");
-    return '<div class="item-row">'
+    var available = item.available !== false;
+    return '<div class="item-row" style="'+(available?"":"opacity:0.6;")+'">'
       + '<input type="text" value="'+esc(item.name)+'" onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'name\',this.value)" aria-label="Item name">'
       + '<input type="number" step="0.05" min="0" value="'+Number(item.price||0).toFixed(2)+'" onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'price\',this.value)" aria-label="Price">'
       + '<select onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'vat\',this.value)" aria-label="VAT rate">'+vatOpts+'</select>'
       + '<label class="review-check"><input type="checkbox" '+(item.vatReview?"checked":"")+' onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'vatReview\',this.checked)"> VAT unsure</label>'
+      + '<label class="review-check" style="font-weight:700;"><input type="checkbox" '+(available?"checked":"")+' onchange="setItemField(\''+cat.id+'\',\''+item.id+'\',\'available\',this.checked)"> Available</label>'
       + groupChips
       + '<button class="del-btn" onclick="removeItem(\''+cat.id+'\',\''+item.id+'\',\''+esc(item.name).replace(/'/g,"")+'\')">Remove</button>'
       + '</div>';

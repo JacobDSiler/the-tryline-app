@@ -44,14 +44,19 @@ First time you run it
 4. Place a test order from a phone and confirm the kitchen ticket
    prints automatically with no dialog in the way.
 
-Putting a shortcut on the desktop or taskbar
------------------------------------------------
-Right-click "Launch Till (no window).vbs" > Send to > Desktop
-(create shortcut). To give that shortcut the proper Tryline icon
-instead of the generic script icon: right-click the new desktop
-shortcut > Properties > Change Icon... > Browse... and pick
-icons\tryline.ico (one folder up from this kiosk folder). You can
-then drag that shortcut onto the taskbar, or pin it to Start.
+Putting a proper-looking shortcut on the desktop or taskbar
+-----------------------------------------------------------
+Double-click "Create Desktop Shortcut.vbs" once. It drops a single
+shortcut called "The Tryline Till" on the Desktop that already has
+the real Tryline icon on it (no cryptic gears icon, no manual
+"Change Icon" fiddling). From there you can drag it onto the
+taskbar or pin it to Start.
+
+If you'd rather not have the whole kiosk folder sitting on the
+Desktop or in Downloads, move this entire project folder somewhere
+out of the way first (e.g. a folder under Documents), then run
+"Create Desktop Shortcut.vbs" from its new location - the shortcut
+it creates will still find everything correctly.
 
 Making the EPOS boot straight into it
 ----------------------------------------
