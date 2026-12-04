@@ -1,31 +1,36 @@
-The Tryline - website update #3 (icon colours + preview back button)
+The Tryline - website update #4 (till no longer prompts; Add-ons)
 =========================================================================
 
-Still waiting on: please check Netlify's Deploys tab as described in my
-last message - none of these updates (including the last two zips) will
-show up on the live site until a Netlify build actually succeeds from
-your latest GitHub commit.
+Still waiting on: please check Netlify's Deploys tab as described
+earlier - none of these updates will show up live until a Netlify
+build actually succeeds from your latest GitHub commit.
 
 What's new in this zip
 -------------------------
-1. FIX: the red star icons. The live menu data in Firestore was seeded
-   a while back, before item icons/colours existed as a feature - so
-   every item fell back to a plain red star instead of its proper
-   brown coffee-cup or food icon. Fixed two ways: (a) menu.html now
-   automatically repairs this the moment anyone opens the Edit Menu
-   screen - no manual fix needed, it just corrects itself in Firestore
-   the next time that screen loads on any device; (b) brand new items
-   staff add later also get a sensible default icon/colour instead of
-   a red star.
+1. FIX: the Staff Till no longer stops to ask about syrup on every
+   coffee. Tapping an item now adds it straight away, same as before
+   you had to acknowledge a popup. A small "+ Add-ons" button sits on
+   each item's tile for the times a customer actually asks for one -
+   tap that instead and the same picker as before opens.
 
-2. NEW: when a staff member previews the customer screen (the "View
-   Customer App Screen" link), there's now a small "← Back to Till"
-   button top-left so they're never stuck there with no way back.
+2. The customer app's old "+ Flavour" button is renamed "+ Add-ons"
+   everywhere (same gentle, optional nudge as before - not forced).
 
-Still includes everything from the last two zips: the blank-screen
-fix, absolute-path fix (favicon/flicker), the sound toggle, printed
-ticket/receipt headers, the receipt QR code, and optional loyalty
-points.
+3. NEW: a second add-on group beyond syrups - "toppings" (whipped
+   cream, marshmallows), offered on Hot Chocolate and Kidz Hot
+   Chocolate alongside syrup. The system already supported more than
+   one add-on group per item, so adding a genuinely different kind of
+   add-on (not just another "flavour") was mostly about naming it
+   right - "Add-ons" instead of "Flavour" - plus seeding this specific
+   one since you mentioned it by name. If there's an existing live
+   menu, this is added automatically the next time anyone opens Edit
+   Menu - nothing manual needed, and nothing you've already
+   customized there gets touched.
+
+4. Still includes everything from the last few zips: icon colour fix,
+   preview "Back to Till" button, blank-screen fix, absolute-path fix,
+   sound toggle, ticket/receipt headers, receipt QR code, loyalty
+   points (off by default).
 
 How to install (same method as before)
 ------------------------------------------
@@ -34,7 +39,7 @@ How to install (same method as before)
 3. git clone https://github.com/JacobDSiler/the-tryline-app.git
 4. Copy these 6 files into the fresh clone, overwriting when asked.
 5. git add -A
-   git commit -m "Fix menu icons; add preview back button"
+   git commit -m "Till: no forced syrup prompt; generalize to Add-ons; add toppings group"
    git push
 6. Check Netlify's Deploys tab - that's still the step that actually
    gets any of this live.

@@ -44,6 +44,7 @@
      handful of small tiles floating in a sea of empty navy. */
   .grid{display:flex;flex-wrap:wrap;align-content:stretch;gap:16px;padding:18px;flex:1;overflow-y:auto;align-items:stretch;}
   .grid-item{position:relative;flex:1 1 190px;max-width:260px;}
+  .addons-btn{position:absolute;left:6px;bottom:6px;z-index:5;font-size:10.5px;font-weight:700;color:var(--ink-soft);background:var(--paper-dim);border:1px solid var(--line);border-radius:999px;padding:3px 9px;}
   .order-card{background:#fff;border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;box-shadow:0 2px 8px rgba(0,0,0,0.1);}
   .overlay{position:fixed;inset:0;background:rgba(13,33,54,0.75);display:flex;align-items:center;justify-content:center;z-index:900;padding:20px;}
   .sheet{background:#fff;border-radius:18px;padding:24px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px;max-height:85vh;overflow-y:auto;}
@@ -297,6 +298,14 @@
         { id: "hazelnut", label: "Hazelnut", price: 0.50 },
         { id: "caramel", label: "Caramel", price: 0.50 }
       ]
+    },
+    toppings: {
+      id: "toppings", label: "Add a topping?",
+      options: [
+        { id: "none", label: "No topping", price: 0 },
+        { id: "whipped-cream", label: "Whipped cream", price: 0.50 },
+        { id: "marshmallows", label: "Marshmallows", price: 0.50 }
+      ]
     }
   };
   var MENU_CATEGORIES = [
@@ -308,8 +317,8 @@
       { id: "mocha", name: "Mocha", price: 3.90, vat: 9, modifiers: ["syrup"] },
       { id: "espresso", name: "Espresso", price: 2.70, vat: 9 },
       { id: "double-espresso", name: "Double Espresso", price: 3.20, vat: 9 },
-      { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, vat: 9, modifiers: ["syrup"] },
-      { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, vat: 9, modifiers: ["syrup"] },
+      { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, vat: 9, modifiers: ["syrup","toppings"] },
+      { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, vat: 9, modifiers: ["syrup","toppings"] },
       { id: "babyccino", name: "Babyccino", price: 1.70, vat: 9 },
       { id: "tea", name: "Tea", price: 2.20, vat: 9 }
     ]},
@@ -490,7 +499,17 @@
   window.setEta = function(e){ eta=e; render(); };
   window.setPaid = function(p){ paid=p; render(); };
 
+  // A plain tap always adds the item straight away with no prompt — most
+  // orders don't need a syrup or topping, and stopping to ask every time
+  // just slows staff down. The separate "+ Add-ons" button (shown only on
+  // items that have any) opens the same picker as before, for the times a
+  // customer actually asks for one.
   window.tapItem = function(itemId){
+    var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
+    if(!item) return;
+    addLine(itemId, [], [], 0);
+  };
+  window.tapItemWithMods = function(itemId){
     var item = allMenuItems().filter(function(m){return m.id===itemId;})[0];
     if(!item) return;
     var groups = itemModifierGroups(item);
@@ -647,9 +666,14 @@
     var gridHtml = list.map(function(m){
       var available = m.available !== false;
       var qty = itemQtyTotal(m.id);
+      var hasMods = itemModifierGroups(m).length > 0;
+      var addonsBtn = (hasMods && available)
+        ? '<button class="addons-btn" onclick="event.stopPropagation();tapItemWithMods(\''+m.id+'\')">+ Add-ons</button>'
+        : '';
       return '<div class="grid-item">'
         + (qty>0 ? '<div class="qty-badge">'+qty+'</div>' : '')
-        + '<button class="big-btn" onclick="'+(available?'tapItem(\''+m.id+'\')':'')+'" '+(available?'':'disabled style="opacity:0.45;"')+'><span>'+esc(m.name)+(available?'':' · Sold out')+'</span><span class="price">'+money(m.price)+'</span></button></div>';
+        + '<button class="big-btn" onclick="'+(available?'tapItem(\''+m.id+'\')':'')+'" '+(available?'':'disabled style="opacity:0.45;"')+'><span>'+esc(m.name)+(available?'':' · Sold out')+'</span><span class="price">'+money(m.price)+'</span></button>'
+        + addonsBtn + '</div>';
     }).join("");
     var count = cartCount();
     var cartLines = cartArr().map(function(l){

@@ -222,6 +222,14 @@
         { id: "hazelnut", label: "Hazelnut", price: 0.50 },
         { id: "caramel", label: "Caramel", price: 0.50 }
       ]
+    },
+    toppings: {
+      id: "toppings", label: "Add a topping?",
+      options: [
+        { id: "none", label: "No topping", price: 0 },
+        { id: "whipped-cream", label: "Whipped cream", price: 0.50 },
+        { id: "marshmallows", label: "Marshmallows", price: 0.50 }
+      ]
     }
   };
   var MENU_CATEGORIES = [
@@ -233,8 +241,8 @@
       { id: "mocha", name: "Mocha", price: 3.90, swatch: "#6b3a2a", icon: "cup", vat: 9, modifiers: ["syrup"] },
       { id: "espresso", name: "Espresso", price: 2.70, swatch: "#2e1d12", icon: "cup", vat: 9 },
       { id: "double-espresso", name: "Double Espresso", price: 3.20, swatch: "#2e1d12", icon: "cup", vat: 9 },
-      { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, swatch: "#6b3a2a", icon: "cup", vat: 9, modifiers: ["syrup"] },
-      { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, swatch: "#8a4a2e", icon: "cup", vat: 9, modifiers: ["syrup"] },
+      { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, swatch: "#6b3a2a", icon: "cup", vat: 9, modifiers: ["syrup","toppings"] },
+      { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, swatch: "#8a4a2e", icon: "cup", vat: 9, modifiers: ["syrup","toppings"] },
       { id: "babyccino", name: "Babyccino", price: 1.70, swatch: "#a25a2e", icon: "cup", vat: 9 },
       { id: "tea", name: "Tea", desc: "Barry's", price: 2.20, swatch: "#7a5a2e", icon: "cup", vat: 9 }
     ]},
@@ -374,10 +382,11 @@
   // open the picker, even on a repeat tap, so a second cup can get a
   // different syrup without hunting through the cart to do it.
   // Plain tap always adds the item as-is, no matter whether it has optional
-  // add-ons (syrups etc.) — most people don't want one, so asking every
-  // single time just slows ordering down. The small "+ Flavour" button next
-  // to modifier-capable items is the deliberate, optional path into the
-  // picker below.
+  // add-ons (syrups, whipped cream, marshmallows, etc.) — most people don't
+  // want one, so asking every single time just slows ordering down. The
+  // small "+ Add-ons" button next to modifier-capable items is the
+  // deliberate, optional path into the picker below — a gentle, non-nagging
+  // upsell nudge, not a forced prompt.
   window.addItem = function(itemId){
     addLine(itemId, [], [], 0);
   };
@@ -471,7 +480,7 @@
             + '<button onclick="addItem(\''+m.id+'\')" style="width:28px;height:28px;border-radius:8px;background:var(--metal);border:none;font-weight:800;font-size:16px;color:var(--paper);">+</button></div>'
           : '<button onclick="addItem(\''+m.id+'\')" style="flex-shrink:0;width:36px;height:36px;border-radius:10px;background:var(--metal);color:var(--paper);font-weight:800;font-size:18px;">+</button>');
       var flavourBtn = (hasMods && available)
-        ? '<button onclick="addItemWithMods(\''+m.id+'\')" style="align-self:flex-start;margin-top:2px;font-size:11px;font-weight:700;color:var(--ink-soft);background:var(--paper-dim);border:1px solid var(--line);border-radius:999px;padding:3px 9px;">+ Flavour</button>'
+        ? '<button onclick="addItemWithMods(\''+m.id+'\')" style="align-self:flex-start;margin-top:2px;font-size:11px;font-weight:700;color:var(--ink-soft);background:var(--paper-dim);border:1px solid var(--line);border-radius:999px;padding:3px 9px;">+ Add-ons</button>'
         : '';
       return '<div style="display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px;'+(available?"":"opacity:0.55;")+'">'
         + '<div style="width:56px;height:56px;border-radius:10px;background:'+(m.swatch||"var(--copper)")+';flex-shrink:0;display:flex;align-items:center;justify-content:center;">'+icon(m.icon||"star")+'</div>'

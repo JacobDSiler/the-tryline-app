@@ -231,8 +231,8 @@
         { id: "mocha", name: "Mocha", price: 3.90, vat: 9, modifiers: ["syrup"] },
         { id: "espresso", name: "Espresso", price: 2.70, vat: 9, modifiers: [] },
         { id: "double-espresso", name: "Double Espresso", price: 3.20, vat: 9, modifiers: [] },
-        { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, vat: 9, modifiers: ["syrup"] },
-        { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, vat: 9, modifiers: ["syrup"] },
+        { id: "hot-chocolate", name: "Hot Chocolate", price: 4.00, vat: 9, modifiers: ["syrup","toppings"] },
+        { id: "kidz-hot-chocolate", name: "Kidz Hot Chocolate", price: 3.00, vat: 9, modifiers: ["syrup","toppings"] },
         { id: "babyccino", name: "Babyccino", price: 1.70, vat: 9, modifiers: [] },
         { id: "tea", name: "Tea", price: 2.20, vat: 9, modifiers: [], desc: "Barry's" }
       ]},
@@ -260,6 +260,15 @@
         { id: "vanilla", label: "Vanilla", price: 0.50 },
         { id: "hazelnut", label: "Hazelnut", price: 0.50 },
         { id: "caramel", label: "Caramel", price: 0.50 }
+      ]},
+      // Add-ons that aren't syrups — whipped cream, marshmallows, etc.
+      // Syrups and toppings are both just "Add-ons" to the customer; an
+      // item can list either group, both, or (for a new category of
+      // add-on later) a third one — nothing is hardcoded to "syrup".
+      toppings: { id: "toppings", label: "Add a topping?", options: [
+        { id: "none", label: "No topping", price: 0 },
+        { id: "whipped-cream", label: "Whipped cream", price: 0.50 },
+        { id: "marshmallows", label: "Marshmallows", price: 0.50 }
       ]}
     }
   };
@@ -333,6 +342,24 @@
             var ref = ICON_SWATCH[item.id] || CATEGORY_DEFAULT_ICON[cat.id];
             if(ref){ item.icon = item.icon || ref.icon; item.swatch = item.swatch || ref.swatch; repaired = true; }
           }
+        });
+      });
+      // Same idea for the new "toppings" add-on group (whipped cream,
+      // marshmallows) — add it once if an older menu doesn't have it yet,
+      // and offer it on hot chocolates, without touching any modifier
+      // group or item a staff member has since customized by hand.
+      if(!menu.modifierGroups.toppings){
+        menu.modifierGroups.toppings = JSON.parse(JSON.stringify(DEFAULT_MENU.modifierGroups.toppings));
+        repaired = true;
+      }
+      ["hot-chocolate","kidz-hot-chocolate"].forEach(function(itemId){
+        menu.categories.forEach(function(cat){
+          cat.items.forEach(function(item){
+            if(item.id === itemId){
+              item.modifiers = item.modifiers || [];
+              if(item.modifiers.indexOf("toppings") === -1){ item.modifiers.push("toppings"); repaired = true; }
+            }
+          });
         });
       });
       if(repaired) saveMenu();
