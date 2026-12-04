@@ -66,6 +66,36 @@ and the till screen will open automatically every time that PC
 starts up or signs in. Handy for a dedicated EPOS machine that
 nobody needs to log into Windows and go find a browser on.
 
+Still showing the old icon / old menu after an update?
+----------------------------------------------------------
+Chrome caches the branded icon and some page content per kiosk
+profile the first time it ever loads that URL in it. If you update
+the website later and the till/kitchen window still looks stale,
+close it, delete the relevant folder below, then relaunch:
+
+  %LOCALAPPDATA%\TrylineKiosk\Till
+  %LOCALAPPDATA%\TrylineKiosk\Kitchen
+
+(Paste that straight into File Explorer's address bar.) Deleting it
+just resets that one kiosk profile to first-run and forces Chrome
+to fetch everything fresh - it doesn't touch the website itself.
+
+Desktop SHORTCUT still showing the old icon even after the above?
+--------------------------------------------------------------------
+That's a separate cache - Windows remembers a shortcut's icon by the
+shortcut file itself, not just by the .ico it points at, so editing
+or replacing icons\tryline.ico in place can leave the old icon stuck
+on an existing shortcut no matter how many times you refresh.
+
+Fix: delete "The Tryline Till" from the Desktop, then double-click
+"Create Desktop Shortcut.vbs" again. It now recreates the shortcut
+from scratch each time (and points at icons\tryline-v2.ico, a
+different file than before, so there's nothing stale to reuse). If
+it *still* looks wrong after that, Windows' icon cache database
+itself is stuck - open Task Manager, end "Windows Explorer" under
+Processes, then File > Run new task > explorer.exe to restart it
+(or just sign out and back in).
+
 Troubleshooting
 -----------------
 - Still see a print dialog? Make sure no other window from the SAME

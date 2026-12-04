@@ -24,6 +24,6 @@ if not exist "%CHROME%" (
   exit /b 1
 )
 
-start "" "%CHROME%" --kiosk-printing --app="%URL%" --user-data-dir="%PROFILE%" --no-first-run --no-default-browser-check --disable-session-crashed-bubble --disable-features=TranslateUI
+start "" "%CHROME%" --kiosk-printing --app="%URL%" --user-data-dir="%PROFILE%" --start-maximized --no-first-run --no-default-browser-check --disable-session-crashed-bubble --disable-features=TranslateUI
 
 endlocal
