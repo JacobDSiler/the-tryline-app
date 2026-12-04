@@ -270,7 +270,13 @@
         { id: "whipped-cream", label: "Whipped cream", price: 0.50 },
         { id: "marshmallows", label: "Marshmallows", price: 0.50 }
       ]}
-    }
+    },
+    // Firestore doesn't preserve the order of a map's keys, so without this
+    // the modifier groups (and each group's options) could come back in a
+    // different order after every save — this array is the one source of
+    // truth for display order, kept in sync by hand wherever a group is
+    // added or removed.
+    modifierGroupOrder: ["syrup", "toppings"]
   };
   // Stamp the icon/swatch onto every default item too, so a brand-new
   // first-ever seed already has them (not just the repair pass below).
@@ -352,6 +358,20 @@
         menu.modifierGroups.toppings = JSON.parse(JSON.stringify(DEFAULT_MENU.modifierGroups.toppings));
         repaired = true;
       }
+      // Fixed display order for modifier groups, so the list on this
+      // screen stops reshuffling itself after every save (Firestore map
+      // fields have no guaranteed key order). Keeps whatever order was
+      // already saved, appends any group that isn't listed yet (new ones,
+      // or an older menu with no order array at all), and drops any id
+      // that no longer exists.
+      var existingOrder = Array.isArray(menu.modifierGroupOrder) ? menu.modifierGroupOrder : [];
+      var allIds = Object.keys(menu.modifierGroups);
+      var fixedOrder = existingOrder.filter(function(id){ return allIds.indexOf(id) > -1; });
+      allIds.forEach(function(id){ if(fixedOrder.indexOf(id) === -1) fixedOrder.push(id); });
+      if(!Array.isArray(menu.modifierGroupOrder) || fixedOrder.join(",") !== existingOrder.join(",")){
+        menu.modifierGroupOrder = fixedOrder;
+        repaired = true;
+      }
       ["hot-chocolate","kidz-hot-chocolate"].forEach(function(itemId){
         menu.categories.forEach(function(cat){
           cat.items.forEach(function(item){
@@ -389,7 +409,12 @@
 
   function allCategoryIds(){ return menu.categories.map(function(c){return c.id;}); }
   function allItemIdsIn(cat){ return cat.items.map(function(i){return i.id;}); }
-  function allGroupIds(){ return Object.keys(menu.modifierGroups); }
+  // The fixed order, not Object.keys() — see modifierGroupOrder comment
+  // above. Falls back to Object.keys() only if something's badly missing.
+  function allGroupIds(){
+    var order = Array.isArray(menu.modifierGroupOrder) ? menu.modifierGroupOrder : Object.keys(menu.modifierGroups);
+    return order.filter(function(id){ return menu.modifierGroups.hasOwnProperty(id); });
+  }
 
   // ---------- Mutations (each one saves immediately) ----------
   window.setCatLabel = function(catId, label){
@@ -458,6 +483,8 @@
     if(!label) return;
     var id = uniqueId(label, allGroupIds());
     menu.modifierGroups[id] = { id: id, label: label.trim(), options: [{ id: "default", label: "Default", price: 0 }] };
+    if(!Array.isArray(menu.modifierGroupOrder)) menu.modifierGroupOrder = allGroupIds();
+    menu.modifierGroupOrder.push(id);
     saveMenu(); render();
   };
   window.removeModGroup = function(groupId){
@@ -465,6 +492,7 @@
     if(!g) return;
     if(!confirm('Remove the "'+g.label+'" modifier group? Any items using it will just lose that option.')) return;
     delete menu.modifierGroups[groupId];
+    if(Array.isArray(menu.modifierGroupOrder)) menu.modifierGroupOrder = menu.modifierGroupOrder.filter(function(id){return id!==groupId;});
     menu.categories.forEach(function(cat){
       cat.items.forEach(function(item){
         if(item.modifiers) item.modifiers = item.modifiers.filter(function(g2){return g2!==groupId;});
@@ -511,7 +539,7 @@
 
   function itemRowHtml(cat, item){
     var vatOpts = VAT_RATES.map(function(r){ return '<option value="'+r+'" '+(item.vat===r?"selected":"")+'>'+r+'%</option>'; }).join("");
-    var groupChips = Object.keys(menu.modifierGroups).map(function(gid){
+    var groupChips = allGroupIds().map(function(gid){
       var g = menu.modifierGroups[gid];
       var on = (item.modifiers||[]).indexOf(gid) > -1;
       return '<label class="mod-check"><input type="checkbox" '+(on?"checked":"")+' onchange="toggleItemModifier(\''+cat.id+'\',\''+item.id+'\',\''+gid+'\',this.checked)"> '+esc(g.label)+'</label>';
@@ -569,7 +597,7 @@
   function render(){
     if(!menu) return;
     document.getElementById("categories").innerHTML = menu.categories.map(categoryHtml).join("");
-    document.getElementById("groups").innerHTML = Object.keys(menu.modifierGroups).map(function(gid){ return groupHtml(menu.modifierGroups[gid]); }).join("") || '<div style="color:var(--ink-soft);font-size:13px;font-style:italic;">No modifier groups yet.</div>';
+    document.getElementById("groups").innerHTML = allGroupIds().map(function(gid){ return groupHtml(menu.modifierGroups[gid]); }).join("") || '<div style="color:var(--ink-soft);font-size:13px;font-style:italic;">No modifier groups yet.</div>';
   }
 </script>
 
