@@ -1,47 +1,36 @@
-The Tryline - auto-print off, one-print-at-a-time lock, due-soon beep
+The Tryline - stop stale deploys being served (no-cache headers)
 =========================================================================
 
-Three changes, all in till.html and kitchen.html (sw.js is just the
-cache bump so the EPOS actually picks these up):
+This is about the recurring "is the update actually live yet" confusion
+(Netlify shows a new deploy, but the EPOS/till still looks like it's
+running the old version). The site never told Netlify or the browser
+how long they're allowed to cache the app's own HTML/JS files, so a
+browser could keep serving a stale copy of till.html, kitchen.html, or
+sw.js for a while even after a fresh deploy went out.
 
-1. Auto-print is now OFF. This was very likely the real cause of
-   tonight's over-printing: both the Till screen and the Kitchen
-   screen each ran their own "auto-print the kitchen ticket on a new
-   order" listener, completely independently. With both open on the
-   one EPOS sharing one printer, every new order was firing two
-   separate print jobs at that same printer back to back. Staff now
-   print a ticket on purpose via the Print button on either screen,
-   same as before auto-print existed. The chime on a new order still
-   plays either way, so nothing in the queue is silent.
+Added a `_headers` file (Netlify's own config format) that tells it to
+serve sw.js and every page (index/till/kitchen/menu/specials/install,
+plus both manifests) with Cache-Control: no-cache - meaning the browser
+always checks back in with the server before using a cached copy,
+rather than potentially skipping that check for a while.
 
-2. A print queue/lock, so at most one print job is ever actually in
-   flight at a time. Every print request (Ticket, Receipt, or Print
-   Both) now goes through a small queue instead of calling the printer
-   directly - if something is already printing, the next request waits
-   its turn (with a short buffer after each job) rather than landing on
-   the printer on top of whatever's still running. This is a general
-   safety net against the over-printing happening again, regardless of
-   what ends up causing a given double-request.
-
-3. A second, distinct chime (three quick low beeps, different from the
-   two-tone "new order" chime) for an order that's been sitting in the
-   queue and is now getting close to - or past - when it needs to be
-   made to stay on time. It only fires once per order, so it's a
-   one-time nudge rather than a repeating alarm, and it's separate from
-   the "ready and waiting too long for pickup" case, which stays as is.
+Also added _headers to scripts/sync-www.js's FILES list, since only
+files in that list get copied into www/ (the folder Netlify actually
+publishes) - without that, the _headers file would just sit unused at
+the repo root and never take effect.
 
 How to install
 ----------------
 1. git clone https://github.com/JacobDSiler/the-tryline-app.git (or
    use your existing working copy)
-2. Copy these files in, overwriting the existing ones:
-   - till.html -> project root
-   - kitchen.html -> project root
-   - sw.js -> project root
+2. Copy these files in:
+   - _headers -> project root (new file)
+   - scripts/sync-www.js -> overwrite existing
+   - sw.js -> overwrite existing
 3. git add -A
-   git commit -m "Turn off auto-print, add a one-print-at-a-time lock, and a due-soon chime"
+   git commit -m "Add no-cache headers so deploys stop being served stale"
    git push
-4. Worth testing with auto-print off for a bit before deciding whether
-   to bring it back in some safer form (e.g. only on one screen) - for
-   now, manual printing plus the queue/lock is the safest way to get
-   through service without another repeat.
+4. For tonight, on the EPOS: fully close and reopen the browser (not
+   just refresh the tab) to force a clean reload. If it's still showing
+   the old version after that, clear cached images/files for the last
+   hour (Ctrl+Shift+Delete) and reload again.

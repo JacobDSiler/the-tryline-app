@@ -9,7 +9,7 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
 const WWW = path.join(ROOT, "www");
-const FILES = ["index.html", "kitchen.html", "specials.html", "till.html", "install.html", "menu.html", "markup-overlay.js", "themes.js", "manifest.json", "manifest-kitchen.json", "sw.js"];
+const FILES = ["index.html", "kitchen.html", "specials.html", "till.html", "install.html", "menu.html", "privacy.html", "markup-overlay.js", "themes.js", "manifest.json", "manifest-kitchen.json", "sw.js", "_headers"];
 
 fs.mkdirSync(WWW, { recursive: true });
 for (const f of FILES) {
