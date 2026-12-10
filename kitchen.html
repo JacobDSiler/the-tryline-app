@@ -80,10 +80,16 @@
     /* Without an explicit @page size, the printer driver falls back to
        its own default page length (often a full A4/Letter sheet), which
        on a continuous-roll thermal printer means feeding way past the
-       printed content before it cuts — this is what was producing over
-       a metre of blank roll for a two-line receipt. "auto" height means
-       the page is exactly as tall as the content, nothing more. */
-    @page{ size:72mm auto; margin:0; }
+       printed content before it cuts. "auto" height (letting the page
+       be exactly as tall as the content) is the normal fix, but the
+       Tryline's EPOS built-in printer driver doesn't seem to honour
+       "auto" — it kept feeding blank paper after the content finished,
+       only stopping once it hit its own default page length. Using a
+       fixed, modest height instead (200mm — plenty for any real order,
+       nowhere near the metre-plus it was feeding before) is the more
+       reliable way to cap it on printer drivers like this one that
+       don't support auto-height pages. */
+    @page{ size:72mm 200mm; margin:0; }
     body > *:not(#printArea){ display:none !important; }
     #printArea{
       display:block !important;
