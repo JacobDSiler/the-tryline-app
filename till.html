@@ -108,7 +108,6 @@
      kitchen.html so both screens produce an identical printout. */
   #printArea{ display:none; }
   @media print{
-<<<<<<< HEAD
     /* Without an explicit @page size, the printer driver falls back to
        its own default page length (often a full A4/Letter sheet), which
        on a continuous-roll thermal printer means feeding way past the
@@ -122,8 +121,6 @@
        reliable way to cap it on printer drivers like this one that
        don't support auto-height pages. */
     @page{ size:72mm 200mm; margin:0; }
-=======
->>>>>>> 76f141a1b667482823184950e4d264d82fc51fae
     body > *:not(#printArea){ display:none !important; }
     #printArea{
       display:block !important;
@@ -240,6 +237,27 @@
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
         osc.connect(gain); gain.connect(audioCtx.destination);
         osc.start(start); osc.stop(start + 0.55);
+      });
+    }catch(e){ /* audio unavailable — never let this block order handling */ }
+  }
+  // A distinct, more insistent pattern (three quick low beeps) from the
+  // new-order chime above, so staff can tell "new order came in" apart
+  // from "an order already in the queue is getting close to due" by ear
+  // without having to look at the screen.
+  function playDueSoonChime(){
+    if (soundMuted()) return;
+    try{
+      primeAudio();
+      var now = audioCtx.currentTime;
+      [0,1,2].forEach(function(i){
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "square"; osc.frequency.value = 660;
+        var start = now + i*0.22;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.28, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + 0.18);
       });
     }catch(e){ /* audio unavailable — never let this block order handling */ }
   }
@@ -388,6 +406,7 @@
   var placing = false;
   var liveOrders = [];
   var firstQueueSnapshotSeen = false; // true once the already-open orders on load have been dealt with
+  var amberChimed = {}; // order ids already alerted for "getting close to due" — so it only chimes once per order
 
   function queueOrderFromDoc(d){
     var data = d.data();
@@ -422,22 +441,39 @@
   }
   var QUEUE_COLORS = { green:"#2f9e44", amber:"#f08c00", red:"#e03131" };
 
+  // A second chime for an order already sitting in the queue (not a new
+  // one) once it's getting close to — or past — when it needs to be
+  // made to stay on time. Only fires once per order (amberChimed guards
+  // that), so it's a one-time nudge rather than a repeating alarm.
+  function checkDueSoonChimes(){
+    var now = Date.now();
+    liveOrders.forEach(function(o){
+      if (o.status === "ready") return; // that's a different kind of wait (for pickup), not a prep deadline
+      var u = urgency(o, now);
+      if ((u === "amber" || u === "red") && !amberChimed[o.id]) {
+        amberChimed[o.id] = true;
+        playDueSoonChime();
+      }
+    });
+  }
+
   CLIENT.collection("orders").where("status","in",["new","prep","ready"]).onSnapshot(function(snap){
     liveOrders = snap.docs.map(queueOrderFromDoc);
 
-    // Auto-print the kitchen ticket the instant a genuinely new order
-    // comes in — whether it was just placed here at the till or arrived
-    // from a customer's phone elsewhere — so staff never have to stop and
-    // tap print during a rush. Never the existing orders this page loads
-    // with on open, and never the receipt (that stays a manual tap, only
-    // when someone at the counter actually wants one).
+    // Auto-print used to fire here on every new order, but with both the
+    // till and kitchen screens each running their own copy of this same
+    // listener, a new order sharing one physical printer meant two print
+    // jobs landing on it back to back — which is what caused the
+    // over-printing incident. Auto-print is off for now; staff print a
+    // ticket on purpose via the Print button. The new-order chime still
+    // plays either way, so nothing in the queue is silent.
     if (firstQueueSnapshotSeen) {
       var newIds = snap.docChanges().filter(function(c){ return c.type === "added"; }).map(function(c){ return c.doc.id; });
       if (newIds.length) playOrderChime();
-      newIds.forEach(function(id, i){ setTimeout(function(){ printOne(id, "ticket", true); }, i * 1200); });
     }
     firstQueueSnapshotSeen = true;
 
+    checkDueSoonChimes();
     document.getElementById("connBadge").textContent = "Live";
     render();
   }, function(){ document.getElementById("connBadge").textContent = "Connection issue"; });
@@ -476,8 +512,32 @@
       + '<div class="foot">Thanks for stopping by The Tryline!</div>'
       + '<div class="qr-wrap"><img src="'+APP_QR_DATA_URI+'" alt="Scan to order"><div class="cta">'+qrCta+'</div>'+(qrSub ? '<div class="cta-sub">'+qrSub+'</div>' : '')+'</div>';
   }
-  window.printTicket = function(id){ printOne(id, "ticket"); };
-  window.printReceipt = function(id){ printOne(id, "receipt"); };
+  // Print lock/queue: whatever asks to print (a tap on Ticket/Receipt, or
+  // anything else in future), requests go through here rather than
+  // calling window.print() directly, so at most one print job is ever
+  // actually in flight on the physical printer. Extra requests wait their
+  // turn instead of landing on the printer on top of each other — this
+  // is the protection against repeats of the over-printing incident,
+  // regardless of what ends up causing a given double-request.
+  var printQueue = [];
+  var printBusy = false;
+  function queuePrint(id, which, silent){
+    printQueue.push({ id:id, which:which, silent:silent });
+    pumpPrintQueue();
+  }
+  function pumpPrintQueue(){
+    if (printBusy || !printQueue.length) return;
+    printBusy = true;
+    var job = printQueue.shift();
+    printOne(job.id, job.which, job.silent);
+    // window.print() returning doesn't mean the printer has actually
+    // finished — especially under --kiosk-printing, which doesn't wait
+    // on the OS print job at all. This pause is a deliberate buffer so
+    // the next queued job can't start printing before this one's done.
+    setTimeout(function(){ printBusy = false; pumpPrintQueue(); }, 4000);
+  }
+  window.printTicket = function(id){ queuePrint(id, "ticket"); };
+  window.printReceipt = function(id){ queuePrint(id, "receipt"); };
   function printOne(id, which, silent){
     var o = liveOrders.filter(function(x){ return x.id === id; })[0];
     if(!o){ if(!silent) alert("Couldn't find that order to print."); return; }
@@ -722,7 +782,7 @@
   // Keep the sidebar's colors/clock labels fresh even when nothing in
   // Firestore changes — an order can drift from amber to red just by time
   // passing, with no new snapshot to trigger a re-render on its own.
-  setInterval(renderQueueSidebar, 15000);
+  setInterval(function(){ renderQueueSidebar(); checkDueSoonChimes(); }, 15000);
 
   function renderIdleView(){
     return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;">'

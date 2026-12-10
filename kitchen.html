@@ -214,6 +214,27 @@
       });
     }catch(e){ /* audio unavailable — never let this block order handling */ }
   }
+  // A distinct, more insistent pattern (three quick low beeps) from the
+  // new-order chime above, so staff can tell "new order came in" apart
+  // from "an order already in the queue is getting close to due" by ear
+  // without having to look at the screen.
+  function playDueSoonChime(){
+    if (soundMuted()) return;
+    try{
+      primeAudio();
+      var now = audioCtx.currentTime;
+      [0,1,2].forEach(function(i){
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "square"; osc.frequency.value = 660;
+        var start = now + i*0.22;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.28, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + 0.18);
+      });
+    }catch(e){ /* audio unavailable — never let this block order handling */ }
+  }
   renderSoundIcon();
 
   function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
@@ -295,6 +316,7 @@
 
   // Live orders, loaded from Firestore and kept in sync in real time.
   var orders = [];
+  var amberChimed = {}; // order ids already alerted for "getting close to due" — so it only chimes once per order
   var liveReady = false;
   var firstSnapshotSeen = false; // true once the initial batch of already-open orders has loaded
 
@@ -319,19 +341,19 @@
     .onSnapshot(function(snap){
       orders = snap.docs.map(orderFromDoc);
 
-      // Auto-print the kitchen ticket the moment a genuinely new order
-      // arrives — not the existing ones this screen loads with on open
-      // (that first batch is just "already there", not "just placed"),
-      // and only the ticket, never the receipt; the receipt stays a
-      // manual tap for whoever's handing the order over.
+      // Auto-print used to fire here on every new order, but with both
+      // this screen and the till each running their own copy of this
+      // same listener, a new order sharing one physical printer meant
+      // two print jobs landing on it back to back — which is what
+      // caused the over-printing incident. Auto-print is off for now;
+      // staff print a ticket on purpose via the Print button. The
+      // new-order chime still plays either way, so nothing is silent.
       if (firstSnapshotSeen) {
         var newIds = snap.docChanges().filter(function(c){ return c.type === "added"; }).map(function(c){ return c.doc.id; });
         if (newIds.length) playOrderChime();
-        // Space them out — printing two tickets back-to-back on the same
-        // job confuses some ESC/POS printers' auto-cutter timing.
-        newIds.forEach(function(id, i){ setTimeout(function(){ printOne(id, "ticket", true); }, i * 1200); });
       }
       firstSnapshotSeen = true;
+      checkDueSoonChimes();
 
       liveReady = true;
       document.getElementById("connBadge").textContent = "Live";
@@ -350,6 +372,22 @@
     if (remain < 0) return "red";
     if (remain <= AMBER_SOON_MIN) return "amber";
     return "green";
+  }
+
+  // A second chime for an order already sitting in the queue (not a new
+  // one) once it's getting close to — or past — when it needs to be
+  // made to stay on time. Only fires once per order (amberChimed guards
+  // that), so it's a one-time nudge rather than a repeating alarm.
+  function checkDueSoonChimes(){
+    var now = Date.now();
+    orders.forEach(function(o){
+      if (o.col === "ready") return; // that's a different kind of wait (for pickup), not a prep deadline
+      var u = urgency(o, now);
+      if ((u === "amber" || u === "red") && !amberChimed[o.id]) {
+        amberChimed[o.id] = true;
+        playDueSoonChime();
+      }
+    });
   }
 
   function fmtClock(ms){ return new Date(ms).toLocaleTimeString("en-IE",{hour:"2-digit",minute:"2-digit"}); }
@@ -495,8 +533,32 @@
       + '<div class="foot">Thanks for stopping by The Tryline!</div>'
       + '<div class="qr-wrap"><img src="'+APP_QR_DATA_URI+'" alt="Scan to order"><div class="cta">'+qrCta+'</div>'+(qrSub ? '<div class="cta-sub">'+qrSub+'</div>' : '')+'</div>';
   }
-  window.printTicket = function(id){ printOne(id, "ticket"); };
-  window.printReceipt = function(id){ printOne(id, "receipt"); };
+  // Print lock/queue: whatever asks to print (Ticket, Receipt, or Both)
+  // goes through here rather than calling window.print() directly, so
+  // at most one print job is ever actually in flight on the physical
+  // printer. Extra requests wait their turn instead of landing on the
+  // printer on top of each other — this is the protection against
+  // repeats of the over-printing incident, regardless of what ends up
+  // causing a given double-request.
+  var printQueue = [];
+  var printBusy = false;
+  function queuePrint(id, which, silent){
+    printQueue.push({ id:id, which:which, silent:silent });
+    pumpPrintQueue();
+  }
+  function pumpPrintQueue(){
+    if (printBusy || !printQueue.length) return;
+    printBusy = true;
+    var job = printQueue.shift();
+    printOne(job.id, job.which, job.silent);
+    // window.print() returning doesn't mean the printer has actually
+    // finished — especially under --kiosk-printing, which doesn't wait
+    // on the OS print job at all. This pause is a deliberate buffer so
+    // the next queued job can't start printing before this one's done.
+    setTimeout(function(){ printBusy = false; pumpPrintQueue(); }, 4000);
+  }
+  window.printTicket = function(id){ queuePrint(id, "ticket"); };
+  window.printReceipt = function(id){ queuePrint(id, "receipt"); };
   function printOne(id, which, silent){
     var o = orders.filter(function(x){ return x.id === id; })[0];
     if(!o){ if(!silent) alert("Couldn't find that order to print."); return; }
@@ -506,14 +568,16 @@
   }
   // One tap prints both — the kitchen ticket first (for whoever's cooking),
   // then the customer receipt (to hand over or leave with the order) —
-  // same printer, two separate print jobs so each gets its own cut.
+  // same printer, two separate print jobs so each gets its own cut. Both
+  // go through the same queue above now, so they're guaranteed to run one
+  // after the other rather than racing each other on the printer.
   window.printBoth = function(id){
-    printOne(id, "ticket");
-    setTimeout(function(){ printOne(id, "receipt"); }, 800);
+    queuePrint(id, "ticket");
+    queuePrint(id, "receipt");
   };
 
   render();
-  setInterval(render, 15000); // live countdown: colours and sort order shift on their own as time passes
+  setInterval(function(){ render(); checkDueSoonChimes(); }, 15000); // live countdown: colours and sort order shift on their own as time passes
 </script>
 
 </body>

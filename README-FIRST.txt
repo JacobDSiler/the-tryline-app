@@ -1,28 +1,34 @@
-<<<<<<< HEAD
-The Tryline - print fix v2 (fixed page height instead of auto)
+The Tryline - auto-print off, one-print-at-a-time lock, due-soon beep
 =========================================================================
 
-Everything so far, in one package again (till.html, kitchen.html,
-menu.html, sw.js).
+Three changes, all in till.html and kitchen.html (sw.js is just the
+cache bump so the EPOS actually picks these up):
 
-What changed from last time: the first fix set the print page height to
-"auto" (exactly as tall as the content). That's the normal fix, but
-the EPOS's built-in printer driver doesn't seem to honour "auto" - it
-kept feeding blank paper after the real content finished, only
-stopping once it hit its own default page length (which is what was
-producing the long feed even after this was supposedly fixed).
+1. Auto-print is now OFF. This was very likely the real cause of
+   tonight's over-printing: both the Till screen and the Kitchen
+   screen each ran their own "auto-print the kitchen ticket on a new
+   order" listener, completely independently. With both open on the
+   one EPOS sharing one printer, every new order was firing two
+   separate print jobs at that same printer back to back. Staff now
+   print a ticket on purpose via the Print button on either screen,
+   same as before auto-print existed. The chime on a new order still
+   plays either way, so nothing in the queue is silent.
 
-Switched to a fixed page height of 200mm instead of auto, in both
-till.html and kitchen.html. 200mm is generous enough for any real
-order (even a long one with several items and the QR code on a
-customer receipt) but nowhere near the metre-plus it was feeding
-before. Fixed-height pages are more reliably supported across
-different printer drivers than "auto" ones, which is likely why this
-one didn't take the first time.
+2. A print queue/lock, so at most one print job is ever actually in
+   flight at a time. Every print request (Ticket, Receipt, or Print
+   Both) now goes through a small queue instead of calling the printer
+   directly - if something is already printing, the next request waits
+   its turn (with a short buffer after each job) rather than landing on
+   the printer on top of whatever's still running. This is a general
+   safety net against the over-printing happening again, regardless of
+   what ends up causing a given double-request.
 
-Also still includes the food-screen scroll fix and the Edit Menu
-subtitle text change from before, and the cache version is bumped
-again so the till actually picks this up.
+3. A second, distinct chime (three quick low beeps, different from the
+   two-tone "new order" chime) for an order that's been sitting in the
+   queue and is now getting close to - or past - when it needs to be
+   made to stay on time. It only fires once per order, so it's a
+   one-time nudge rather than a repeating alarm, and it's separate from
+   the "ready and waiting too long for pickup" case, which stays as is.
 
 How to install
 ----------------
@@ -31,58 +37,11 @@ How to install
 2. Copy these files in, overwriting the existing ones:
    - till.html -> project root
    - kitchen.html -> project root
-   - menu.html -> project root
    - sw.js -> project root
 3. git add -A
-   git commit -m "Use a fixed print page height instead of auto for the EPOS printer"
+   git commit -m "Turn off auto-print, add a one-print-at-a-time lock, and a due-soon chime"
    git push
-4. Test print again once it's deployed. If it's STILL feeding past the
-   content after this, the next thing to check is the printer's own
-   paper size setting in Windows (Control Panel/Settings -> Printers ->
-   that printer -> Printer properties -> Advanced -> paper size/form) -
-   some drivers ignore what the webpage asks for entirely and only
-   print to whatever size is configured there.
-=======
-The Tryline - website update #7 (add-ons are now additive, not one-per-group)
-=========================================================================
-
-What's new in this zip
--------------------------
-1. FIX: syrups and toppings used to be "pick one" within each group -
-   choosing Caramel replaced Vanilla, picking Whipped cream replaced
-   "No topping". Now every option is its own on/off choice, so a
-   customer (or the order you key in for them) can have all the
-   syrups AND whipped cream AND marshmallows at once if that's what
-   they want - same on the till and the customer's own ordering
-   screen. Matches how people actually order: "caramel and hazelnut
-   syrup, whipped cream, lots of it, and cocoa powder on top" is now
-   just ticking four boxes, not something the app has to be talked
-   out of.
-
-   This applies to the toppings/syrup groups as they stand today, and
-   to anything you add later too - no limit on how many options from
-   how many groups can be combined on one item.
-
-2. Everything from update #6 is still included: the fixed modifier
-   group order on Edit Menu, add-ons after the item's already in the
-   cart, fast single-tap add on the till, ticket/receipt headers + QR
-   code, loyalty points, sound toggle, icon fix, preview "Back to
-   Till" button, and the absolute-path/blank-screen fixes.
-
-3. Service worker cache bumped again so staff and customer devices
-   pick this up on next load instead of serving an old cached version.
-
-How to install (same method as before)
-------------------------------------------
-1. Stop the watcher if running: stop-watcher.cmd
-2. Rename your current project folder as a backup.
-3. git clone https://github.com/JacobDSiler/the-tryline-app.git
-4. Copy these 6 files into the fresh clone, overwriting when asked.
-5. git add -A
-   git commit -m "Add-ons are additive (multi-select) instead of one choice per group"
-   git push
-6. Check Netlify's Deploys tab to confirm the build picks it up.
-7. Restart the watcher with start-watcher.cmd if you use it - with the
-   deploy.ps1 fix from before, it'll now pull any GitHub-only commits
-   in automatically before it pushes yours.
->>>>>>> 76f141a1b667482823184950e4d264d82fc51fae
+4. Worth testing with auto-print off for a bit before deciding whether
+   to bring it back in some safer form (e.g. only on one screen) - for
+   now, manual printing plus the queue/lock is the safest way to get
+   through service without another repeat.
