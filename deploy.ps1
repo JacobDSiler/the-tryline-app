@@ -62,6 +62,31 @@ if ($status) {
 }
 
 cmd /c "git fetch origin main" 2>&1 | ForEach-Object { Log $_ }
+
+# If origin has commits we don't - e.g. an edit made straight on GitHub.com,
+# or by the linked chat pushing via the GitHub API - rebase our own commits
+# on top before pushing, instead of just trying to push and failing every
+# tick from here on. Rebase (not merge) keeps history a straight line and
+# never creates a merge commit on its own.
+#
+# If that rebase can't go cleanly (a real conflict - both sides changed the
+# same lines), abort it immediately so the working tree is left exactly as
+# it was, and skip the push this round rather than ever auto-resolving a
+# conflict unattended. That mirrors why earlier conflict-marker corruption
+# on this project happened in the first place - never let an automated
+# merge write something nobody reviewed.
+$behind = (cmd /c "git rev-list --count HEAD..origin/main") -as [int]
+if ($behind -gt 0) {
+  Log "Local is $behind commit(s) behind origin/main - rebasing before push..."
+  cmd /c "git rebase origin/main" 2>&1 | ForEach-Object { Log $_ }
+  if ($LASTEXITCODE -ne 0) {
+    cmd /c "git rebase --abort" 2>&1 | ForEach-Object { Log $_ }
+    Log "Rebase hit a conflict - aborted, working tree left as it was. Skipping push this round. Open the project folder and run 'git pull' to resolve it by hand; the watcher will push again once that's done."
+    exit 1
+  }
+  Log "Rebase OK - local commits now sit on top of origin/main."
+}
+
 $ahead = (cmd /c "git rev-list --count origin/main..HEAD") -as [int]
 if ($ahead -gt 0) {
   Log "Local is $ahead commit(s) ahead of origin/main - pushing..."

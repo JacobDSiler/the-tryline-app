@@ -4,14 +4,15 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The Tryline — Post a Special</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#0d2136">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="shortcut icon" href="/icons/tryline.ico">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
 <script>
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+    window.addEventListener("load", function(){ navigator.serviceWorker.register("/sw.js").catch(function(){}); });
   }
 </script>
 <style>
@@ -30,6 +31,7 @@
   .demo-nav{position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
   .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
+  .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
   #root{width:100%;max-width:960px;margin:24px auto 40px;background:var(--paper);display:none;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);}
   #lockOverlay{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:24px;}
   .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;box-shadow:0 0 0 1px var(--line);}
@@ -50,11 +52,12 @@
 <body>
 
 <div class="demo-nav">
-  <a href="index.html">Customer App</a>
   <a href="kitchen.html">Kitchen Screen</a>
   <a href="till.html">Staff Till</a>
   <a href="specials.html" class="on">Post a Special</a>
-  <a href="install.html">Get the App</a>
+  <a href="menu.html">Edit Menu</a>
+  <a href="index.html?preview=1">View Customer App Screen</a>
+  <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
 </div>
 
 <div id="lockOverlay"></div>
@@ -115,6 +118,26 @@
   var db = firebase.firestore();
   var CLIENT = db.collection("clients").doc("tryline");
 
+  // New-order sound mute toggle — shared across every staff screen via
+  // localStorage; the chime itself only plays on the Till/Kitchen screens
+  // that actually watch the live order queue, but the on/off state (and
+  // this icon) is the same everywhere so it's never a surprise which way
+  // it's set.
+  var SOUND_KEY = "tryline_sound_muted";
+  function soundMuted(){ try{ return localStorage.getItem(SOUND_KEY) === "1"; }catch(e){ return false; } }
+  function renderSoundIcon(){
+    var btn = document.getElementById("soundToggle");
+    if(!btn) return;
+    var muted = soundMuted();
+    btn.textContent = muted ? "🔇" : "🔊";
+    btn.title = muted ? "New-order sound is OFF — tap to unmute" : "New-order sound is ON — tap to mute";
+  }
+  window.toggleStaffSound = function(){
+    try{ localStorage.setItem(SOUND_KEY, soundMuted() ? "0" : "1"); }catch(e){}
+    renderSoundIcon();
+  };
+  renderSoundIcon();
+
   // ---------- Access lock ----------
   // Same shared staff PIN as kitchen.html (clients/tryline/meta/access,
   // same localStorage key) — logging in on one unlocks the other on this
@@ -129,7 +152,6 @@
     document.getElementById("lockOverlay").innerHTML =
       '<div class="lock-card">'
       + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
-      + '<div style="font-size:12.5px;color:var(--ink-soft);">New here? Try 1337 — you can set a real PIN once you\'re in.</div>'
       + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
       + '<div class="lock-err">'+(errMsg||"")+'</div>'
       + '<button onclick="submitLock()">Unlock</button>'

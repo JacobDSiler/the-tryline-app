@@ -108,6 +108,7 @@
      kitchen.html so both screens produce an identical printout. */
   #printArea{ display:none; }
   @media print{
+<<<<<<< HEAD
     /* Without an explicit @page size, the printer driver falls back to
        its own default page length (often a full A4/Letter sheet), which
        on a continuous-roll thermal printer means feeding way past the
@@ -121,6 +122,8 @@
        reliable way to cap it on printer drivers like this one that
        don't support auto-height pages. */
     @page{ size:72mm 200mm; margin:0; }
+=======
+>>>>>>> 76f141a1b667482823184950e4d264d82fc51fae
     body > *:not(#printArea){ display:none !important; }
     #printArea{
       display:block !important;
