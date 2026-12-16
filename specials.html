@@ -40,6 +40,16 @@
   }
   *{box-sizing:border-box;}
   html,body{margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  /* The EPOS screen's default scrollbar is only a few px wide and hard to
+     grab with a finger or stylus. Widen it and give it a high-contrast
+     thumb so staff can actually drag it, in addition to normal
+     flick-scrolling. ::-webkit-scrollbar covers Chrome/Edge (what the EPOS
+     runs); scrollbar-color/-width is the Firefox equivalent. */
+  html{scrollbar-width:auto;scrollbar-color:var(--copper) var(--paper-dim);}
+  ::-webkit-scrollbar{width:24px;height:24px;}
+  ::-webkit-scrollbar-track{background:var(--paper-dim);}
+  ::-webkit-scrollbar-thumb{background:var(--copper);border-radius:12px;border:5px solid var(--paper-dim);}
+  ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background:var(--copper-dark);}
   .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
   button{font-family:inherit;cursor:pointer;border:none;}
   input,textarea{font-family:inherit;font-size:14px;border-radius:10px;border:1.5px solid var(--line);padding:11px 13px;width:100%;}

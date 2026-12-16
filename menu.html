@@ -41,6 +41,16 @@
   }
   *{box-sizing:border-box;}
   html,body{margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  /* The EPOS screen's default scrollbar is only a few px wide and hard to
+     grab with a finger or stylus. Widen it and give it a high-contrast
+     thumb so staff can actually drag it, in addition to normal
+     flick-scrolling. ::-webkit-scrollbar covers Chrome/Edge (what the EPOS
+     runs); scrollbar-color/-width is the Firefox equivalent. */
+  html{scrollbar-width:auto;scrollbar-color:var(--copper) var(--paper-dim);}
+  ::-webkit-scrollbar{width:24px;height:24px;}
+  ::-webkit-scrollbar-track{background:var(--paper-dim);}
+  ::-webkit-scrollbar-thumb{background:var(--copper);border-radius:12px;border:5px solid var(--paper-dim);}
+  ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background:var(--copper-dark);}
   .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
   button{font-family:inherit;cursor:pointer;border:none;}
   input,select{font-family:inherit;font-size:14px;border-radius:8px;border:1.5px solid var(--line);padding:9px 11px;}
@@ -49,7 +59,12 @@
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
   .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
   .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
-  #root{display:none;width:100%;max-width:880px;margin:24px auto 60px;padding:0 16px;flex-direction:column;gap:28px;}
+  #root{display:none;width:100%;max-width:1400px;margin:24px auto 60px;padding:0 16px;flex-direction:column;gap:28px;}
+  /* Category panels flow into columns on a wide EPOS screen instead of one
+     long single-file stack, so there's a lot less to scroll through to
+     reach a given category. Falls back to one column on a narrow/phone
+     screen automatically (no media query needed). */
+  #categories{display:grid;grid-template-columns:repeat(auto-fit, minmax(360px, 1fr));gap:20px;align-items:start;}
 
   .panel{background:#fff;border-radius:14px;padding:20px 22px;box-shadow:0 2px 10px rgba(0,0,0,0.08);display:flex;flex-direction:column;gap:14px;}
   .panel-title{font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-soft);display:flex;justify-content:space-between;align-items:center;gap:10px;}
