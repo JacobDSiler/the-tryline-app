@@ -44,8 +44,11 @@
      grab with a finger or stylus. Widen it and give it a high-contrast
      thumb so staff can actually drag it, in addition to normal
      flick-scrolling. ::-webkit-scrollbar covers Chrome/Edge (what the EPOS
-     runs); scrollbar-color/-width is the Firefox equivalent. */
-  html{scrollbar-width:auto;scrollbar-color:var(--copper) var(--paper-dim);}
+     runs). Deliberately NOT setting the standard scrollbar-width/
+     scrollbar-color properties here — once those are set, Chrome switches
+     to rendering via them instead of ::-webkit-scrollbar, and that standard
+     only offers auto/thin/none (no "wide" option), which silently undoes
+     the width below while still applying the color. */
   ::-webkit-scrollbar{width:24px;height:24px;}
   ::-webkit-scrollbar-track{background:var(--paper-dim);}
   ::-webkit-scrollbar-thumb{background:var(--copper);border-radius:12px;border:5px solid var(--paper-dim);}
