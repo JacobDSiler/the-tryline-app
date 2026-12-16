@@ -87,8 +87,26 @@
   var CLIENT = db.collection("clients").doc("tryline");
 
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function(){ navigator.serviceWorker.register("/sw.js").catch(function(){}); });
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function(){
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("/sw.js").then(function(reg){ reg.update(); }).catch(function(){});
+    });
   }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then(function(regs){
+      return Promise.all(regs.map(function(r){ return r.unregister(); }));
+    }) : null).then(function(){
+      return ("caches" in window) ? caches.keys().then(function(keys){
+        return Promise.all(keys.map(function(k){ return caches.delete(k); }));
+      }) : null;
+    }).then(function(){ window.location.reload(true); }).catch(function(){ window.location.reload(true); });
+  };
 
   // ---------- Staff gate (discreet) ----------
   // This page is customer-facing by default — no visible staff links at

@@ -12,8 +12,26 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
 <script>
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function(){ navigator.serviceWorker.register("/sw.js").catch(function(){}); });
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function(){
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("/sw.js").then(function(reg){ reg.update(); }).catch(function(){});
+    });
   }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then(function(regs){
+      return Promise.all(regs.map(function(r){ return r.unregister(); }));
+    }) : null).then(function(){
+      return ("caches" in window) ? caches.keys().then(function(keys){
+        return Promise.all(keys.map(function(k){ return caches.delete(k); }));
+      }) : null;
+    }).then(function(){ window.location.reload(true); }).catch(function(){ window.location.reload(true); });
+  };
 </script>
 <style>
   :root{
@@ -32,6 +50,7 @@
   .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
   .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
   #root{width:100%;max-width:960px;margin:24px auto 40px;background:var(--paper);display:none;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);}
   #lockOverlay{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:24px;}
   .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;box-shadow:0 0 0 1px var(--line);}
@@ -57,6 +76,7 @@
   <a href="specials.html" class="on">Post a Special</a>
   <a href="menu.html">Edit Menu</a>
   <a href="index.html?preview=1">View Customer App Screen</a>
+  <button class="refresh-toggle" onclick="window.hardRefreshApp && window.hardRefreshApp()" title="Force-reload the app (clears cache)" aria-label="Refresh app">⟳</button>
   <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
 </div>
 

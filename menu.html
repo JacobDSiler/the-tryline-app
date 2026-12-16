@@ -11,8 +11,26 @@
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <script>
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function(){ navigator.serviceWorker.register("/sw.js").catch(function(){}); });
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function(){
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("/sw.js").then(function(reg){ reg.update(); }).catch(function(){});
+    });
   }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then(function(regs){
+      return Promise.all(regs.map(function(r){ return r.unregister(); }));
+    }) : null).then(function(){
+      return ("caches" in window) ? caches.keys().then(function(keys){
+        return Promise.all(keys.map(function(k){ return caches.delete(k); }));
+      }) : null;
+    }).then(function(){ window.location.reload(true); }).catch(function(){ window.location.reload(true); });
+  };
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
 <style>
@@ -30,6 +48,7 @@
   .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
   .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
   #root{display:none;width:100%;max-width:880px;margin:24px auto 60px;padding:0 16px;flex-direction:column;gap:28px;}
 
   .panel{background:#fff;border-radius:14px;padding:20px 22px;box-shadow:0 2px 10px rgba(0,0,0,0.08);display:flex;flex-direction:column;gap:14px;}
@@ -91,6 +110,7 @@
   <a href="specials.html">Post a Special</a>
   <a href="menu.html" class="on">Edit Menu</a>
   <a href="index.html?preview=1">View Customer App Screen</a>
+  <button class="refresh-toggle" onclick="window.hardRefreshApp && window.hardRefreshApp()" title="Force-reload the app (clears cache)" aria-label="Refresh app">⟳</button>
   <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
 </div>
 
@@ -99,11 +119,7 @@
 <div id="root">
   <div class="head">
     <div class="display">Edit Menu</div>
-<<<<<<< HEAD
     <div class="sub">Changes save instantly and show up live on the ordering app and till within a few seconds.</div>
-=======
-    <div class="sub">Changes save instantly and show up live on the ordering app and till within a few seconds — no redeploy, nothing to ask Jacob for.</div>
->>>>>>> 76f141a1b667482823184950e4d264d82fc51fae
   </div>
   <div id="categories"></div>
   <button class="add-cat-btn" onclick="addCategory()">+ Add a category</button>

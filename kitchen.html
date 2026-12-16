@@ -11,10 +11,23 @@
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <script>
   if ("serviceWorker" in navigator) {
+    let hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js").then((reg) => reg.update()).catch(() => {});
     });
   }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((r) => r.unregister()))) : null)
+      .then(() => ("caches" in window) ? caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))) : null)
+      .then(() => window.location.reload(true))
+      .catch(() => window.location.reload(true));
+  };
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
 <style>
@@ -30,28 +43,56 @@
     --red-bg:#e03131; --red-tx:#ffffff; --red-bd:#e03131;
   }
   *{box-sizing:border-box;}
-  html,body{margin:0;background:var(--metal-2);color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  /* height:100% + overflow:hidden on html/body, with body itself a flex
+     column, is what makes the shrink-to-fit scheme below actually work:
+     without a hard cap somewhere, a too-tall child doesn't get capped and
+     told to shrink — it just grows the whole page and lets the page
+     itself scroll instead, which is exactly what this is meant to avoid. */
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--metal-2);color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  body{display:flex;flex-direction:column;}
   .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
   button{font-family:inherit;cursor:pointer;border:none;}
   .col-title{font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:0.06em;color:#e4dccb;}
-  .demo-nav{position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
+  .demo-nav{flex-shrink:0;position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
   .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
   .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
-  #root{min-height:calc(100vh - 40px);display:flex;flex-direction:column;}
-  .board{flex:1;display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:2px;background:var(--line);}
-  .col{background:#1c1a17;padding:16px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;}
-  .card{border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,0.18);}
-  .eta-badge{border-radius:10px;padding:8px 12px;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
-  .pay-tag{border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;letter-spacing:0.03em;text-transform:uppercase;white-space:nowrap;}
-  .role-tag{border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:700;letter-spacing:0.03em;text-transform:uppercase;background:var(--paper-dim);color:var(--ink-soft);white-space:nowrap;}
-  .item-line{font-size:17px;font-weight:700;line-height:1.35;}
-  .requested{font-size:12.5px;color:var(--ink-soft);font-weight:600;}
-  .notes-line{font-size:12.5px;color:var(--copper-dark);font-weight:600;font-style:italic;}
-  .action-btn{border-radius:9px;padding:12px;font-size:15px;font-weight:800;letter-spacing:0.03em;width:100%;}
-  .print-btn{border-radius:9px;padding:10px;font-size:13px;font-weight:700;letter-spacing:0.02em;width:100%;background:var(--paper-dim);color:var(--ink-soft);border:1px solid var(--line);}
-  .clear-btn{border-radius:9px;padding:10px;font-size:12.5px;font-weight:700;letter-spacing:0.02em;width:100%;background:none;color:#8a8a86;border:1px dashed #4a4a46;}
-  @media (max-width:900px){ .board{grid-template-columns:1fr;} .col{max-height:none;} }
+  .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  #root{flex:1;min-height:0;display:flex;flex-direction:column;}
+  /* min-height:0 on .board matters for the same reason it does on the
+     till's queue sidebar: without it, a flex child won't shrink below
+     its own content's natural size, so a column full of cards would grow
+     the whole board — and the whole page with it — taller than the
+     viewport instead of being capped and handed to shrinkToFit() below. */
+  .board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:2px;background:var(--line);}
+  .col{background:#1c1a17;padding:16px;display:flex;flex-direction:column;gap:14px;overflow:hidden;min-height:0;}
+  /* The card list shrinks itself to fit (see shrinkToFit() in the script
+     below) rather than scrolling — every size below is a multiple of
+     --k-scale, which JS dials down per column only as far as that
+     column's current number of orders actually needs, so a quiet column
+     stays full-size and a busy one tightens up instead of needing a
+     scrollbar (tiny ones are hard to use on a kitchen screen). */
+  .col-list{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:calc(14px * var(--k-scale,1));}
+  .card{border-radius:12px;padding:calc(16px * var(--k-scale,1));display:flex;flex-direction:column;gap:calc(10px * var(--k-scale,1));background:#fff;box-shadow:0 2px 10px rgba(0,0,0,0.18);flex-shrink:0;}
+  .eta-badge{border-radius:10px;padding:calc(8px * var(--k-scale,1)) calc(12px * var(--k-scale,1));font-weight:800;font-size:calc(16px * var(--k-scale,1));display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .pay-tag{border-radius:999px;padding:calc(3px * var(--k-scale,1)) calc(11px * var(--k-scale,1));font-size:calc(11.5px * var(--k-scale,1));font-weight:700;letter-spacing:0.03em;text-transform:uppercase;white-space:nowrap;}
+  .role-tag{border-radius:999px;padding:calc(2px * var(--k-scale,1)) calc(9px * var(--k-scale,1));font-size:calc(10.5px * var(--k-scale,1));font-weight:700;letter-spacing:0.03em;text-transform:uppercase;background:var(--paper-dim);color:var(--ink-soft);white-space:nowrap;}
+  .item-line{font-size:calc(17px * var(--k-scale,1));font-weight:700;line-height:1.35;}
+  .requested{font-size:calc(12.5px * var(--k-scale,1));color:var(--ink-soft);font-weight:600;}
+  .notes-line{font-size:calc(12.5px * var(--k-scale,1));color:var(--copper-dark);font-weight:600;font-style:italic;}
+  .action-btn{border-radius:9px;padding:calc(12px * var(--k-scale,1));font-size:calc(15px * var(--k-scale,1));font-weight:800;letter-spacing:0.03em;width:100%;}
+  .print-btn{border-radius:9px;padding:calc(10px * var(--k-scale,1));font-size:calc(13px * var(--k-scale,1));font-weight:700;letter-spacing:0.02em;width:100%;background:var(--paper-dim);color:var(--ink-soft);border:1px solid var(--line);}
+  .clear-btn{border-radius:9px;padding:calc(10px * var(--k-scale,1));font-size:calc(12.5px * var(--k-scale,1));font-weight:700;letter-spacing:0.02em;background:none;color:#8a8a86;border:1px dashed #4a4a46;}
+  @media (max-width:900px){
+    /* Narrow screens stack the three columns instead of shrinking their
+       text — there's more height to borrow from than width here (just
+       let the page scroll down through them, the normal mobile pattern),
+       so turn the desktop's hard viewport cap back off. */
+    html,body{height:auto;overflow:visible;}
+    .board{grid-template-columns:1fr;}
+    .col{max-height:none;overflow:visible;}
+    .col-list{flex:none;overflow:visible;}
+  }
 
   /* A mild pulse on the badge once an order is overdue — a glow, not a
      flicker, so it draws the eye from across the kitchen without being
@@ -66,7 +107,7 @@
      first time). Once entered correctly it's remembered on this browser
      forever, so a device set up once at the Tryline never asks again. */
   #root{display:none;}
-  #lockOverlay{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--metal-2);padding:24px;}
+  #lockOverlay{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--metal-2);padding:24px;overflow:auto;}
   .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;}
   .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
   .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;}
@@ -120,6 +161,7 @@
   <a href="specials.html">Post a Special</a>
   <a href="menu.html">Edit Menu</a>
   <a href="index.html?preview=1">View Customer App Screen</a>
+  <button class="refresh-toggle" onclick="window.hardRefreshApp && window.hardRefreshApp()" title="Force-reload the app (clears cache)" aria-label="Refresh app">⟳</button>
   <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
 </div>
 
@@ -135,9 +177,9 @@
     </div>
   </div>
   <div class="board">
-    <div class="col"><div class="col-title">New orders</div><div id="colNew" style="display:flex;flex-direction:column;gap:14px;"></div></div>
-    <div class="col"><div class="col-title">Preparing</div><div id="colPrep" style="display:flex;flex-direction:column;gap:14px;"></div></div>
-    <div class="col"><div class="col-title">Ready for collection</div><div id="colReady" style="display:flex;flex-direction:column;gap:14px;"></div></div>
+    <div class="col"><div class="col-title">New orders</div><div id="colNew" class="col-list"></div></div>
+    <div class="col"><div class="col-title">Preparing</div><div id="colPrep" class="col-list"></div></div>
+    <div class="col"><div class="col-title">Ready for collection</div><div id="colReady" class="col-list"></div></div>
   </div>
 </div>
 
@@ -438,15 +480,46 @@
       + '<div>'+itemsHtml(o.items)+'</div>'
       + (o.notes ? '<div class="notes-line">"'+esc(o.notes)+'"</div>' : '')
       + actionHtml
-      + '<div style="display:flex;gap:8px;">'
-        + '<button class="print-btn" style="flex:1;" onclick="printTicket(\''+o.id+'\')">Print ticket</button>'
-        + '<button class="print-btn" style="flex:1;" onclick="printReceipt(\''+o.id+'\')">Print receipt</button>'
+      + '<div style="display:flex;gap:6px;">'
+        + '<button class="print-btn" style="flex:1;" onclick="printTicket(\''+o.id+'\')">Ticket</button>'
+        + '<button class="print-btn" style="flex:1;" onclick="printReceipt(\''+o.id+'\')">Receipt</button>'
+        + '<button class="clear-btn" style="flex:1;" title="Clear this order — for no-shows or mistakes, not completed orders" onclick="clearOrder(\''+o.id+'\',\''+esc(o.number)+'\')">Clear</button>'
       + '</div>'
-      + '<button class="clear-btn" onclick="clearOrder(\''+o.id+'\',\''+esc(o.number)+'\')">Clear order (no-show / mistake)</button>'
       + '</div>';
   }
 
   function sortByUrgency(list, key){ return list.slice().sort(function(a,b){ return (a[key]||0)-(b[key]||0); }); }
+
+  // Shrink-to-fit: instead of letting a column scroll, dial its --k-scale
+  // custom property down from 1 (every card size is a multiple of it)
+  // until its cards actually fit the column's height, or until it hits
+  // `min` — a scrollbar inside a single kitchen column is easy to miss
+  // mid-rush, so this is tried first and a scrollbar is only the
+  // fallback for whatever's left over past `min`.
+  function shrinkToFit(scaleEl, measureEl, varName, min, step){
+    // A higher floor than till.html's queue sidebar on purpose — staff
+    // read this screen while cooking, so legibility matters more here
+    // than packing in every last order without ever scrolling. Past
+    // about 3-4 orders piled up in one column at once, a (now rare)
+    // scrollbar is the safer trade-off over shrinking text further.
+    min = min===undefined ? 0.5 : min;
+    step = step===undefined ? 0.04 : step;
+    scaleEl.style.setProperty(varName, "1");
+    var tries = 0;
+    while (measureEl.scrollHeight > measureEl.clientHeight + 1 && tries < 30) {
+      var cur = parseFloat(getComputedStyle(scaleEl).getPropertyValue(varName)) || 1;
+      var next = Math.max(min, cur - step);
+      scaleEl.style.setProperty(varName, String(next));
+      if (next <= min) break;
+      tries++;
+    }
+  }
+  function fitColumns(){
+    ["colNew","colPrep","colReady"].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) shrinkToFit(el, el, "--k-scale");
+    });
+  }
 
   function render(){
     var now = Date.now();
@@ -475,6 +548,8 @@
     document.getElementById("colReady").innerHTML = readyOrders.length
       ? readyOrders.map(function(o){ return cardHtml(o, now, '<button class="display action-btn" onclick="advance(\''+o.id+'\',\'collected\')" style="background:var(--paper-dim);color:var(--ink);">Mark collected →</button>'); }).join("")
       : '<div style="color:#a9b8c4;font-size:13px;font-style:italic;">Nothing waiting right now.</div>';
+
+    fitColumns();
   }
 
   window.advance = function(id, nextStatus){
@@ -578,6 +653,15 @@
 
   render();
   setInterval(function(){ render(); checkDueSoonChimes(); }, 15000); // live countdown: colours and sort order shift on their own as time passes
+
+  // Re-fit after the window/viewport actually changes size (rotating a
+  // tablet, resizing the browser) rather than on every pixel of a drag —
+  // debounced so it settles once, after resizing stops.
+  var resizeTimer;
+  window.addEventListener("resize", function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(fitColumns, 150);
+  });
 </script>
 
 </body>
