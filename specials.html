@@ -39,7 +39,16 @@
     --metal:#14304a; --line:#dde3e8; --copper:#d81f35; --copper-dark:#a8172a; --ok:#4c7a53;
   }
   *{box-sizing:border-box;}
-  html,body{margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  /* Lock the page to the viewport (no document scroll) on a desktop/EPOS
+     screen. body is a flex column (demo-nav, then whichever of
+     lockOverlay/#root is showing); each of those gets flex:1;min-height:0
+     so a too-tall child shrinks via --s-scale on #liveList instead of
+     growing the whole page — same pattern as till.html/kitchen.html, see
+     their CSS comments for why min-height:0 is needed on every link in
+     the chain. Released below max-width:760px, where there's more usable
+     width than height to spend and normal scrolling is the better trade. */
+  html,body{height:100%;margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;overflow:hidden;}
+  body{display:flex;flex-direction:column;}
   /* The EPOS screen's default scrollbar is only a few px wide and hard to
      grab with a finger or stylus. Widen it and give it a high-contrast
      thumb so staff can actually drag it, in addition to normal
@@ -59,13 +68,17 @@
   label{font-weight:700;font-size:12.5px;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-soft);display:block;margin-bottom:6px;}
   .check{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;width:100%;text-align:left;}
   .check.on{border-color:var(--copper);background:#fdecee;}
-  .demo-nav{position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
+  .demo-nav{flex-shrink:0;position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
   .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
   .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
   .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
   .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
-  #root{width:100%;max-width:960px;margin:24px auto 40px;background:var(--paper);display:none;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);}
-  #lockOverlay{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:24px;}
+  #root{width:100%;max-width:960px;margin:24px auto 40px;background:var(--paper);display:none;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);flex:1;min-height:0;}
+  #lockOverlay{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;}
+  .live-row{flex-shrink:0;}
+  #liveList .live-row > div > div:first-child{font-size:calc(13.5px * var(--s-scale,1));}
+  #liveList .live-row > div > div:last-child{font-size:calc(11.5px * var(--s-scale,1));}
+  #liveList .live-row{padding:calc(10px * var(--s-scale,1)) calc(12px * var(--s-scale,1));}
   .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;box-shadow:0 0 0 1px var(--line);}
   .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
   .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;border:none;}
@@ -74,7 +87,12 @@
   .live-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--paper-dim);border-radius:10px;padding:10px 12px;}
   .live-row .end-btn{color:var(--copper-dark);font-weight:700;font-size:12px;}
   @media (max-width:760px){
-    #root{flex-direction:column;max-width:100%;margin:0;border-radius:0;box-shadow:none;}
+    /* Narrower than it is short here — release the hard page-lock and go
+       back to ordinary scrolling instead of shrinking text to fit. */
+    html,body{height:auto;overflow:visible;}
+    #root{flex-direction:column;max-width:100%;margin:0;border-radius:0;box-shadow:none;min-height:0;}
+    .form-col{overflow:visible;}
+    #liveWrap,#liveList{flex:none;overflow:visible;}
     .panel-preview{width:100%;}
   }
 </style>
@@ -96,36 +114,36 @@
 <div id="lockOverlay"></div>
 
 <div id="root">
-  <div style="flex:1;padding:28px 30px;display:flex;flex-direction:column;gap:16px;border-right:1.5px solid var(--line);">
-    <div>
+  <div class="form-col" style="flex:1;min-height:0;padding:28px 30px;display:flex;flex-direction:column;gap:16px;border-right:1.5px solid var(--line);overflow:hidden;">
+    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;flex-shrink:0;">
       <div class="display" style="font-size:24px;">Post a special</div>
       <div style="color:var(--ink-soft);font-size:13px;">Goes live in the app instantly.</div>
     </div>
-    <div><label>Special name</label><input type="text" id="fName" placeholder="Match Day Combo" /></div>
-    <div><label>Short description</label><textarea rows="2" id="fDesc" placeholder="Bacon roll + filter coffee, today only">​</textarea></div>
-    <div style="display:flex;gap:12px;">
+    <div style="flex-shrink:0;"><label>Special name</label><input type="text" id="fName" placeholder="Match Day Combo" /></div>
+    <div style="flex-shrink:0;"><label>Short description</label><textarea rows="2" id="fDesc" placeholder="Bacon roll + filter coffee, today only">​</textarea></div>
+    <div style="display:flex;gap:12px;flex-shrink:0;">
       <div style="flex:1;"><label>Price (€)</label><input type="number" step="0.10" min="0" id="fPrice" placeholder="7.50" /></div>
       <div style="flex:1;"><label>Available</label><input type="text" id="fAvail" placeholder="Sat, until sold out" /></div>
     </div>
-    <div>
+    <div style="flex-shrink:0;">
       <label style="margin-bottom:10px;">Who should see this?</label>
       <div id="audienceRow" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
-    <div id="formStep">
+    <div id="formStep" style="flex-shrink:0;">
       <button class="display" onclick="publish()" style="background:var(--copper);color:var(--paper);border-radius:10px;padding:15px;font-size:15px;letter-spacing:0.03em;width:100%;">Publish special</button>
     </div>
-    <div id="doneStep" style="display:none;flex-direction:column;gap:10px;">
+    <div id="doneStep" style="display:none;flex-direction:column;gap:10px;flex-shrink:0;">
       <div id="doneMsg" style="background:#e5efe6;border:1.5px solid var(--ok);color:#345c39;border-radius:10px;padding:14px;font-weight:700;font-size:14px;"></div>
       <button onclick="again()" style="background:none;color:var(--ink-soft);font-weight:600;font-size:13px;align-self:flex-start;">Post another</button>
     </div>
 
-    <div style="margin-top:8px;display:flex;flex-direction:column;gap:10px;">
-      <label style="margin-bottom:0;">Live right now</label>
-      <div id="liveList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="liveWrap" style="margin-top:8px;flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
+      <label style="margin-bottom:0;flex-shrink:0;">Live right now</label>
+      <div id="liveList" style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:calc(8px * var(--s-scale,1));"></div>
     </div>
   </div>
 
-  <div class="panel-preview" style="background:var(--metal);padding:28px 24px;display:flex;flex-direction:column;gap:16px;">
+  <div class="panel-preview" style="background:var(--metal);padding:28px 24px;display:flex;flex-direction:column;gap:16px;overflow:hidden;">
     <div class="display" style="color:#a9b8c4;font-size:13px;">Live preview — customer app</div>
     <div id="previewCard" style="background:var(--copper);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;">
       <div class="display" style="color:#fff;font-size:11px;letter-spacing:0.08em;">★ Today's special</div>
@@ -317,6 +335,30 @@
     document.getElementById("doneStep").style.display = "none";
   };
 
+  // Shrink-to-fit, same pattern as till.html/kitchen.html's queue/column
+  // lists: tries scale 1, backs off in small steps until the content fits
+  // its available height with no scrollbar, or hits the floor. Floor is a
+  // little higher than till's queue (0.55 vs 0.45) since this list is
+  // usually short (a handful of live specials at most) and legibility
+  // matters more here than cramming in volume.
+  function shrinkToFit(scaleEl, measureEl, varName, min, step){
+    min = min === undefined ? 0.55 : min;
+    step = step === undefined ? 0.04 : step;
+    var scale = 1;
+    scaleEl.style.setProperty(varName, scale);
+    var guard = 0;
+    while (measureEl.scrollHeight > measureEl.clientHeight && scale > min && guard < 30) {
+      scale = Math.max(min, scale - step);
+      scaleEl.style.setProperty(varName, scale);
+      guard++;
+    }
+  }
+  function fitLiveList(){
+    if (window.innerWidth <= 760) return; // mobile falls back to normal scroll
+    var el = document.getElementById("liveList");
+    if (el) shrinkToFit(el, el, "--s-scale");
+  }
+
   // Live list of currently-active specials, with a one-tap way to retire one.
   CLIENT.collection("specials").where("active","==",true).orderBy("createdAt","desc")
     .onSnapshot(function(snap){
@@ -324,11 +366,17 @@
       document.getElementById("liveList").innerHTML = list.length ? list.map(function(d){
         var data = d.data();
         var who = (data.audience && data.audience.length) ? data.audience.join(", ") : "everyone";
-        return '<div class="live-row"><div><div style="font-weight:700;font-size:13.5px;">'+ (data.name||"") +' — €'+Number(data.price||0).toFixed(2)+'</div>'
-          + '<div style="color:var(--ink-soft);font-size:11.5px;">for '+who+(data.availability?(" · "+data.availability):"")+'</div></div>'
+        return '<div class="live-row"><div><div style="font-weight:700;">'+ (data.name||"") +' — €'+Number(data.price||0).toFixed(2)+'</div>'
+          + '<div style="color:var(--ink-soft);">for '+who+(data.availability?(" · "+data.availability):"")+'</div></div>'
           + '<button class="end-btn" onclick="endSpecial(\''+d.id+'\')">End</button></div>';
       }).join("") : '<div style="color:var(--ink-soft);font-size:12.5px;font-style:italic;">Nothing live right now.</div>';
+      fitLiveList();
     }, function(err){ console.error("specials list error", err); });
+
+  window.addEventListener("resize", (function(){
+    var t;
+    return function(){ clearTimeout(t); t = setTimeout(fitLiveList, 150); };
+  })());
 
   window.endSpecial = function(id){
     CLIENT.collection("specials").doc(id).update({ active: false }).catch(function(err){
