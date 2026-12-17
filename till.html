@@ -568,8 +568,59 @@
   // below exactly as given (keep the line breaks). Until both are filled
   // in, printing just uses the normal print dialog as before — nothing
   // changes on screen either way.
-  var QZ_CERT = "";
-  var QZ_PRIVATE_KEY = "";
+  var QZ_CERT = "-----BEGIN CERTIFICATE-----" + "\n" +
+    "MIIEMDCCAxigAwIBAgIGAaKD669qMA0GCSqGSIb3DQEBCwUAMIGiMQswCQYDVQQG" + "\n" +
+    "EwJVUzELMAkGA1UECAwCTlkxEjAQBgNVBAcMCUNhbmFzdG90YTEbMBkGA1UECgwS" + "\n" +
+    "UVogSW5kdXN0cmllcywgTExDMRswGQYDVQQLDBJRWiBJbmR1c3RyaWVzLCBMTEMx" + "\n" +
+    "HDAaBgkqhkiG9w0BCQEWDXN1cHBvcnRAcXouaW8xGjAYBgNVBAMMEVFaIFRyYXkg" + "\n" +
+    "RGVtbyBDZXJ0MB4XDTI2MTIxNjEyMTMxMFoXDTQ2MTIxNjEyMTMxMFowgaIxCzAJ" + "\n" +
+    "BgNVBAYTAlVTMQswCQYDVQQIDAJOWTESMBAGA1UEBwwJQ2FuYXN0b3RhMRswGQYD" + "\n" +
+    "VQQKDBJRWiBJbmR1c3RyaWVzLCBMTEMxGzAZBgNVBAsMElFaIEluZHVzdHJpZXMs" + "\n" +
+    "IExMQzEcMBoGCSqGSIb3DQEJARYNc3VwcG9ydEBxei5pbzEaMBgGA1UEAwwRUVog" + "\n" +
+    "VHJheSBEZW1vIENlcnQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDX" + "\n" +
+    "zF7VtZUb7sypvGDVqwACH9o73xERiLUOoekJH3dkSg6hyTBJ2q2zZ5HwuJNamZGj" + "\n" +
+    "sk8fZ5wRPyQ217Gvshk/o4pjf3XRtj3zJ0spaz4aqMNyTs9Uch3E2dbQep3pDhDM" + "\n" +
+    "fObUiGJoyVc9OTl1CIImEH6OeCH4F3+pOPA8tPGKbWSQM0CWxOH6bEs6ZbAgL4qf" + "\n" +
+    "RK12kTNelnL/25+Xv9Q1/a88tISFGtlVdMxdfyCl4zoQLDKUW7nKIjPEbYSlgjVT" + "\n" +
+    "qiWfAM2Vdxov37YKkT6cJ/0rZ1VNku1Kn/UP4v0zPepVtdlItJ75WFURhsGkQPkQ" + "\n" +
+    "9oG5XJqhb1tGytKnJGzJAgMBAAGjajBoMBIGA1UdEwEB/wQIMAYBAf8CAQEwDgYD" + "\n" +
+    "VR0PAQH/BAQDAgEGMB0GA1UdDgQWBBQhfegCgrTI7qm86M76ap9KqTQwFTAjBgNV" + "\n" +
+    "HR4BAf8EGTAXoBUwE4IRUVogVHJheSBEZW1vIENlcnQwDQYJKoZIhvcNAQELBQAD" + "\n" +
+    "ggEBACbvLZHx52KxmXQfNxLctC+gTkAXrZYtBg7R64HqCaBsWsykr3FdjuXthHyA" + "\n" +
+    "Z0hROCqjkywdEFpHrJMaKDk8K4xa8+3xnYqWagufNsuZ/UgAoR6yI9bUgZtn0zRw" + "\n" +
+    "8uGRit2AuOhQJqmIRAmrXdF8bz0Ixw5SgEaCb0W7d8+CoFJ13Hal2Df3+qJXQUuX" + "\n" +
+    "vXYLvbNstWxfOcwEfQXikDRKAg/4R8vjnUGl/rxdsF+omWNEwyk5Z48eliuc9bQ7" + "\n" +
+    "Ft8h3tnXH/gscnjwj6lINTwYLS69POFKXnsAhBFiB1n+s91LNPZJlinnoTnwSYyM" + "\n" +
+    "Ccv41ZNKLwKzXzcOtaIZmRUIsAA=" + "\n" +
+    "-----END CERTIFICATE-----" + "\n";
+  var QZ_PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----" + "\n" +
+    "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDXzF7VtZUb7syp" + "\n" +
+    "vGDVqwACH9o73xERiLUOoekJH3dkSg6hyTBJ2q2zZ5HwuJNamZGjsk8fZ5wRPyQ2" + "\n" +
+    "17Gvshk/o4pjf3XRtj3zJ0spaz4aqMNyTs9Uch3E2dbQep3pDhDMfObUiGJoyVc9" + "\n" +
+    "OTl1CIImEH6OeCH4F3+pOPA8tPGKbWSQM0CWxOH6bEs6ZbAgL4qfRK12kTNelnL/" + "\n" +
+    "25+Xv9Q1/a88tISFGtlVdMxdfyCl4zoQLDKUW7nKIjPEbYSlgjVTqiWfAM2Vdxov" + "\n" +
+    "37YKkT6cJ/0rZ1VNku1Kn/UP4v0zPepVtdlItJ75WFURhsGkQPkQ9oG5XJqhb1tG" + "\n" +
+    "ytKnJGzJAgMBAAECggEABOnu7BZAtgxq4myOY4WLlpplRkEiKt0kvkrah+FZclIR" + "\n" +
+    "x9MeEEVBK+YhirLK2PovnxbqBupXJ+wuDDk+69cpP9IFNMnL6k51It3HFnZ0lhFr" + "\n" +
+    "GrKHtXUM9eGkXhMeS5aNGsYdtw/NKdsRa1/4gN031XUOF+FnAjaxKsguOqIMil0N" + "\n" +
+    "L8TOBa0udm4CzSOAlYFN4GFZ0e+0F90TfcwusQ6CPOXAVghhkWOwtpVBXp8wUlUl" + "\n" +
+    "XfxtNVQpk7Xo6MAICJmJecGv5lto63zcIrxNIPYCk6S+EByQDOlGeBcYqfFwxxeT" + "\n" +
+    "IuUXk4GPjzsS7KgKqOaAHlZRHHVrEs4Cr99xIFHBPwKBgQD9A9JgewqxSSj01QQ0" + "\n" +
+    "NN4vGRP46UwXWNm8TsTaeVYI31OX1d2+posMkNuPKYh5sj/SvlMO0860o2a1iL2B" + "\n" +
+    "367eIuWiBFEKBL7dpTloPwNXJ/IaEUp8A/WACvYW2Ky+BLIjUZwauGRRmHXC1m1V" + "\n" +
+    "SAidT2lPNKsqzbf8W1+t396rywKBgQDaWCTNFkEa/WISzEHQAqrbXSbFy2Z8zEHF" + "\n" +
+    "/48lhYwjlNXC+Aibd8t/dMh0/ntwf7q3h5y4v6WM5rr5neiXBMEO0NhEQuvcY3xy" + "\n" +
+    "wFZrojjPaTYF8341WCP95zyidX/9zK+6lYQtYjIHsokrIDB5+VAUhe7MqGMV7qtL" + "\n" +
+    "ls5z2effOwKBgQDTmBagSUYv7Zcq6dqSLoSBrt9dEv5nqA6vxNAsRb0Fvn8SQ/Em" + "\n" +
+    "N/GhmKOFnp5b6A4oGLMte0UrHFwRBUI3EvITI+wXCrUbQ8y7YCoaXFhW0zlNQ5if" + "\n" +
+    "DlCJvKEBikMsxpCTqPR8BCkhc/dH8juNTqilpnvTmaBsM47ipSfnKYn28QKBgBz2" + "\n" +
+    "NiNyAT7IP1sI9u3VfL5OM9dmrHh/S3Ys+NrcRQNvOY98AQBGOpr0baZ/HvaEKssv" + "\n" +
+    "VM14tkfjTwfPN0vY2JbTguxDCDAajiZWduAeC3UPmpfdfW8r+tIx+uv9s/WBUgno" + "\n" +
+    "zTiL3uEAgItU4Lk9Ja8jONKyvznoh5YmMcpSLByDAoGBAJkg3lv4MbL/mXtt7KxT" + "\n" +
+    "r3Geh73kyZSitF1Jneyn+1in9DcZqyBNZbfKuLye4iNjFvW/vUFzP2V7rUam+tvX" + "\n" +
+    "Sr63LMGk/iwkf9fF27JgUhIBIqV5jkTBpQCf9NR2GL3FJR6WCf/pCvVzjuEFqRJT" + "\n" +
+    "wXlSjUZtoqjh7SGtmy4vl6BJ" + "\n" +
+    "-----END PRIVATE KEY-----" + "\n";
   var QZ_PRINTER_NAME = "receipt"; // the EPOS's installed printer name
   var QZ_LINE_WIDTH = 42; // characters per line on the paper roll — adjust after seeing a real printout
   var qzReady = false;
