@@ -183,6 +183,13 @@
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<!-- QZ Tray: lets this page print straight to the receipt printer over a
+     local connection, bypassing Chrome/Windows' own page-size negotiation
+     (the thing behind the paper over-feed bug). If QZ Tray isn't running
+     or isn't set up yet, printing just falls back to the normal dialog —
+     see QZ_CERT below. -->
+<script src="https://cdn.jsdelivr.net/npm/qz-tray@2.3.0/qz-tray.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsrsasign/11.1.0/jsrsasign-all-min.js"></script>
 </head>
 <body>
 
@@ -554,6 +561,99 @@
       + '<div class="foot">Thanks for stopping by The Tryline!</div>'
       + '<div class="qr-wrap"><img src="'+APP_QR_DATA_URI+'" alt="Scan to order"><div class="cta">'+qrCta+'</div>'+(qrSub ? '<div class="cta-sub">'+qrSub+'</div>' : '')+'</div>';
   }
+  // ---------- QZ Tray raw printing ----------
+  // Once QZ Tray is installed on the EPOS and has generated its own demo
+  // certificate (Advanced > Site Manager > + > Create New), paste the
+  // contents of the resulting digital-certificate.txt and private-key.pem
+  // below exactly as given (keep the line breaks). Until both are filled
+  // in, printing just uses the normal print dialog as before — nothing
+  // changes on screen either way.
+  var QZ_CERT = "";
+  var QZ_PRIVATE_KEY = "";
+  var QZ_PRINTER_NAME = "receipt"; // the EPOS's installed printer name
+  var QZ_LINE_WIDTH = 42; // characters per line on the paper roll — adjust after seeing a real printout
+  var qzReady = false;
+  if (window.qz && QZ_CERT && QZ_PRIVATE_KEY) {
+    qz.security.setCertificatePromise(function(resolve){ resolve(QZ_CERT); });
+    qz.security.setSignatureAlgorithm("SHA512");
+    qz.security.setSignaturePromise(function(toSign){
+      return function(resolve, reject){
+        try {
+          var pk = KEYUTIL.getKey(QZ_PRIVATE_KEY);
+          var sig = new KJUR.crypto.Signature({ "alg": "SHA512withRSA" });
+          sig.init(pk);
+          sig.updateString(toSign);
+          resolve(stob64(hextorstr(sig.sign())));
+        } catch (err) { reject(err); }
+      };
+    });
+    qzReady = true;
+  }
+  function qzConnect(){
+    if (!qzReady) return Promise.reject(new Error("QZ not configured"));
+    if (qz.websocket.isActive()) return Promise.resolve();
+    return qz.websocket.connect();
+  }
+  function padLine(left, right, width){
+    left = String(left); right = String(right);
+    var gap = width - left.length - right.length;
+    if (gap < 1) gap = 1;
+    return left + new Array(gap + 1).join(" ") + right;
+  }
+  function moneyRaw(n){
+    // Plain "EUR 3.50" rather than the € symbol here — cheap thermal
+    // printers often use a codepage with no euro sign, so this avoids a
+    // garbled character on the real printout until that's confirmed.
+    return "EUR " + Number(n || 0).toFixed(2);
+  }
+  function rawKitchenTicket(o, now){
+    var W = QZ_LINE_WIDTH, rule = new Array(W + 1).join("-");
+    var lines = ['\x1B\x40', '\x1B\x61\x01',
+      '\x1B\x45\x01' + 'THE TRYLINE' + '\x1B\x45\x00' + '\x0A',
+      '\x1D\x21\x11' + 'KITCHEN' + '\x1D\x21\x00' + '\x0A',
+      'Order #' + o.number + ' - ' + new Date(now).toLocaleTimeString('en-IE', {hour:'2-digit',minute:'2-digit'}) + '\x0A',
+      '\x1B\x61\x00', rule + '\x0A'];
+    (o.items || []).forEach(function(li){
+      lines.push(li.qty + 'x ' + (li.name || '') + '\x0A');
+      (li.modifiers || []).forEach(function(m){ lines.push('   ' + m + '\x0A'); });
+    });
+    if (o.notes) lines.push('"' + o.notes + '"\x0A');
+    lines.push(rule + '\x0A');
+    lines.push((o.paid ? 'PAID' : 'PAY AT TILL') + (o.role ? ' - ' + o.role : '') + '\x0A');
+    lines.push('Asked for: ' + o.requested + '\x0A');
+    lines.push('\x1B\x64\x03', '\x1D\x56\x00');
+    return lines;
+  }
+  function rawReceipt(o, now){
+    var W = QZ_LINE_WIDTH, rule = new Array(W + 1).join("-");
+    var total = (o.items || []).reduce(function(s, li){ return s + (li.price || 0) * (li.qty || 0); }, 0);
+    var lines = ['\x1B\x40', '\x1B\x61\x01',
+      '\x1B\x45\x01' + 'THE TRYLINE' + '\x1B\x45\x00' + '\x0A',
+      '\x1D\x21\x11' + 'Receipt' + '\x1D\x21\x00' + '\x0A',
+      'Order #' + o.number + ' - ' + new Date(now).toLocaleDateString('en-IE') + ' ' + new Date(now).toLocaleTimeString('en-IE', {hour:'2-digit',minute:'2-digit'}) + '\x0A',
+      '\x1B\x61\x00', rule + '\x0A'];
+    (o.items || []).forEach(function(li){
+      var lineTotal = (li.price || 0) * (li.qty || 0);
+      lines.push(padLine(li.qty + 'x ' + (li.name || ''), moneyRaw(lineTotal), W) + '\x0A');
+      (li.modifiers || []).forEach(function(m){ lines.push('   ' + m + '\x0A'); });
+    });
+    lines.push(rule + '\x0A');
+    lines.push('\x1B\x45\x01' + padLine('Total', moneyRaw(total), W) + '\x1B\x45\x00' + '\x0A');
+    lines.push((o.paid ? 'PAID ONLINE' : 'PAID AT TILL') + '\x0A');
+    lines.push('\x1B\x61\x01', 'Thanks for stopping by The Tryline!' + '\x0A');
+    lines.push('\x1B\x64\x03', '\x1D\x56\x00');
+    return lines;
+  }
+  function tryQzPrint(which, o, now){
+    return qzConnect().then(function(){
+      return qz.printers.find(QZ_PRINTER_NAME);
+    }).then(function(printerName){
+      var config = qz.configs.create(printerName);
+      var data = which === "receipt" ? rawReceipt(o, now) : rawKitchenTicket(o, now);
+      return qz.print(config, data);
+    });
+  }
+
   // Print lock/queue: whatever asks to print (a tap on Ticket/Receipt, or
   // anything else in future), requests go through here rather than
   // calling window.print() directly, so at most one print job is ever
@@ -584,8 +684,14 @@
     var o = liveOrders.filter(function(x){ return x.id === id; })[0];
     if(!o){ if(!silent) alert("Couldn't find that order to print."); return; }
     var now = Date.now();
-    document.getElementById('printArea').innerHTML = which === "receipt" ? customerReceiptHtml(o, now) : kitchenTicketHtml(o, now);
-    window.print();
+    tryQzPrint(which, o, now).catch(function(err){
+      // QZ Tray isn't running/configured yet, or this job failed for some
+      // other reason — fall back to the normal print path so nothing
+      // stops working either way.
+      if (window.qz && qzReady) console.warn("QZ print failed, falling back to print dialog:", err);
+      document.getElementById('printArea').innerHTML = which === "receipt" ? customerReceiptHtml(o, now) : kitchenTicketHtml(o, now);
+      window.print();
+    });
   }
 
   function startApp(){ render(); }
