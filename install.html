@@ -87,8 +87,23 @@
 
 <script>
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+    let hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => {});
+    });
   }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((r) => r.unregister()))) : null)
+      .then(() => ("caches" in window) ? caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))) : null)
+      .then(() => window.location.reload(true))
+      .catch(() => window.location.reload(true));
+  };
 
   function isStandalone(){
     return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;

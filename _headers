@@ -1,0 +1,26 @@
+/sw.js
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/till.html
+  Cache-Control: no-cache
+
+/kitchen.html
+  Cache-Control: no-cache
+
+/menu.html
+  Cache-Control: no-cache
+
+/specials.html
+  Cache-Control: no-cache
+
+/install.html
+  Cache-Control: no-cache
+
+/manifest.json
+  Cache-Control: no-cache
+
+/manifest-kitchen.json
+  Cache-Control: no-cache

@@ -1,42 +1,36 @@
-The Tryline - website update #7 (add-ons are now additive, not one-per-group)
+The Tryline - stop stale deploys being served (no-cache headers)
 =========================================================================
 
-What's new in this zip
--------------------------
-1. FIX: syrups and toppings used to be "pick one" within each group -
-   choosing Caramel replaced Vanilla, picking Whipped cream replaced
-   "No topping". Now every option is its own on/off choice, so a
-   customer (or the order you key in for them) can have all the
-   syrups AND whipped cream AND marshmallows at once if that's what
-   they want - same on the till and the customer's own ordering
-   screen. Matches how people actually order: "caramel and hazelnut
-   syrup, whipped cream, lots of it, and cocoa powder on top" is now
-   just ticking four boxes, not something the app has to be talked
-   out of.
+This is about the recurring "is the update actually live yet" confusion
+(Netlify shows a new deploy, but the EPOS/till still looks like it's
+running the old version). The site never told Netlify or the browser
+how long they're allowed to cache the app's own HTML/JS files, so a
+browser could keep serving a stale copy of till.html, kitchen.html, or
+sw.js for a while even after a fresh deploy went out.
 
-   This applies to the toppings/syrup groups as they stand today, and
-   to anything you add later too - no limit on how many options from
-   how many groups can be combined on one item.
+Added a `_headers` file (Netlify's own config format) that tells it to
+serve sw.js and every page (index/till/kitchen/menu/specials/install,
+plus both manifests) with Cache-Control: no-cache - meaning the browser
+always checks back in with the server before using a cached copy,
+rather than potentially skipping that check for a while.
 
-2. Everything from update #6 is still included: the fixed modifier
-   group order on Edit Menu, add-ons after the item's already in the
-   cart, fast single-tap add on the till, ticket/receipt headers + QR
-   code, loyalty points, sound toggle, icon fix, preview "Back to
-   Till" button, and the absolute-path/blank-screen fixes.
+Also added _headers to scripts/sync-www.js's FILES list, since only
+files in that list get copied into www/ (the folder Netlify actually
+publishes) - without that, the _headers file would just sit unused at
+the repo root and never take effect.
 
-3. Service worker cache bumped again so staff and customer devices
-   pick this up on next load instead of serving an old cached version.
-
-How to install (same method as before)
-------------------------------------------
-1. Stop the watcher if running: stop-watcher.cmd
-2. Rename your current project folder as a backup.
-3. git clone https://github.com/JacobDSiler/the-tryline-app.git
-4. Copy these 6 files into the fresh clone, overwriting when asked.
-5. git add -A
-   git commit -m "Add-ons are additive (multi-select) instead of one choice per group"
+How to install
+----------------
+1. git clone https://github.com/JacobDSiler/the-tryline-app.git (or
+   use your existing working copy)
+2. Copy these files in:
+   - _headers -> project root (new file)
+   - scripts/sync-www.js -> overwrite existing
+   - sw.js -> overwrite existing
+3. git add -A
+   git commit -m "Add no-cache headers so deploys stop being served stale"
    git push
-6. Check Netlify's Deploys tab to confirm the build picks it up.
-7. Restart the watcher with start-watcher.cmd if you use it - with the
-   deploy.ps1 fix from before, it'll now pull any GitHub-only commits
-   in automatically before it pushes yours.
+4. For tonight, on the EPOS: fully close and reopen the browser (not
+   just refresh the tab) to force a clean reload. If it's still showing
+   the old version after that, clear cached images/files for the last
+   hour (Ctrl+Shift+Delete) and reload again.
