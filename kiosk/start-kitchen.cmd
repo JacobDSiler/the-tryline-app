@@ -24,6 +24,11 @@ if not exist "%CHROME%" (
   exit /b 1
 )
 
-start "" "%CHROME%" --kiosk-printing --app="%URL%" --user-data-dir="%PROFILE%" --start-maximized --no-first-run --no-default-browser-check --disable-session-crashed-bubble --disable-features=TranslateUI
+rem --autoplay-policy=no-user-gesture-required lets the new-order/print
+rem chime play on its own, since nobody taps this screen anymore now
+rem that printing is automatic - without this flag, Chrome blocks all
+rem audio until the page gets a click, which on an unattended kiosk
+rem screen may never happen.
+start "" "%CHROME%" --kiosk-printing --autoplay-policy=no-user-gesture-required --app="%URL%" --user-data-dir="%PROFILE%" --start-maximized --no-first-run --no-default-browser-check --disable-session-crashed-bubble --disable-features=TranslateUI
 
 endlocal

@@ -310,21 +310,28 @@
       });
     }catch(e){ /* audio unavailable — never let this block order handling */ }
   }
-  // A single bright "ding" once a ticket/receipt has actually finished
-  // printing — added after a report that a silent printer meant a
-  // ticket could come out, fall, and go unnoticed by staff.
+  // A loud double "ding-ding" once a ticket/receipt has actually finished
+  // printing — added after a report that a silent printer meant a ticket
+  // could come out, fall, and go unnoticed by staff. Louder and repeated
+  // (vs. the original single soft ding) after on-site feedback that it
+  // wasn't noticeable; this is the loudest this can safely go without
+  // the samples clipping/distorting — actual volume on the floor still
+  // depends on the EPOS's own speaker/system volume being turned up.
   function playPrintChime(){
     if (soundMuted()) return;
     try{
       primeAudio();
       var now = audioCtx.currentTime;
-      var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-      osc.type = "triangle"; osc.frequency.value = 1046;
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(0.4, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      osc.start(now); osc.stop(now + 0.45);
+      [0, 0.26].forEach(function(delay){
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "triangle"; osc.frequency.value = 1046;
+        var start = now + delay;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.9, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + 0.45);
+      });
     }catch(e){ /* audio unavailable — never let this block printing */ }
   }
   renderSoundIcon();
@@ -526,16 +533,23 @@
   CLIENT.collection("orders").where("status","in",["new","prep","ready"]).onSnapshot(function(snap){
     liveOrders = snap.docs.map(queueOrderFromDoc);
 
-    // Auto-print used to fire here on every new order, but with both the
-    // till and kitchen screens each running their own copy of this same
-    // listener, a new order sharing one physical printer meant two print
-    // jobs landing on it back to back — which is what caused the
-    // over-printing incident. Auto-print is off for now; staff print a
-    // ticket on purpose via the Print button. The new-order chime still
-    // plays either way, so nothing in the queue is silent.
+    // Auto-print is back on (by request), now behind a Firestore-backed
+    // claim so it's safe even with both the till and kitchen screens each
+    // running their own copy of this listener — whichever one gets its
+    // transaction in first "claims" the order and prints it; the other
+    // sees it's already claimed and skips. This is what actually fixes
+    // the double-print risk that caused the original over-printing
+    // incident, rather than just hoping only one screen is ever open.
     if (firstQueueSnapshotSeen) {
       var newIds = snap.docChanges().filter(function(c){ return c.type === "added"; }).map(function(c){ return c.doc.id; });
-      if (newIds.length) playOrderChime();
+      if (newIds.length) {
+        playOrderChime();
+        newIds.forEach(function(id){
+          claimAutoPrint(id).then(function(won){
+            if (won) { queuePrint(id, "ticket"); queuePrint(id, "receipt"); }
+          });
+        });
+      }
     }
     firstQueueSnapshotSeen = true;
 
@@ -748,6 +762,22 @@
       var data = which === "receipt" ? rawReceipt(o, now) : rawKitchenTicket(o, now);
       return qz.print(config, data);
     });
+  }
+
+  // Auto-print claim: a Firestore transaction that only one of
+  // potentially several open screens can win per order, so auto-print
+  // (below) can never fire twice for the same order no matter how many
+  // copies of this page are open. Resolves to true only for whichever
+  // call actually wins the claim.
+  function claimAutoPrint(id){
+    var ref = CLIENT.collection("orders").doc(id);
+    return CLIENT.runTransaction(function(tx){
+      return tx.get(ref).then(function(doc){
+        if (!doc.exists || doc.data().autoPrintClaimed) return false;
+        tx.update(ref, { autoPrintClaimed: true });
+        return true;
+      });
+    }).catch(function(){ return false; }); // never let a claim failure block order handling
   }
 
   // Print lock/queue: whatever asks to print (a tap on Ticket/Receipt, or
