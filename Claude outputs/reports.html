@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Tryline — Reports</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="shortcut icon" href="/icons/tryline.ico">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
+<script>
+  if ("serviceWorker" in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function(){
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("/sw.js").then(function(reg){ reg.update(); }).catch(function(){});
+    });
+  }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then(function(regs){
+      return Promise.all(regs.map(function(r){ return r.unregister(); }));
+    }) : null).then(function(){
+      return ("caches" in window) ? caches.keys().then(function(keys){
+        return Promise.all(keys.map(function(k){ return caches.delete(k); }));
+      }) : null;
+    }).then(function(){ window.location.reload(true); }).catch(function(){ window.location.reload(true); });
+  };
+</script>
+<style>
+  :root{
+    --ink:#16232f; --ink-soft:#4d5c68; --paper:#ffffff; --paper-dim:#eef1f4;
+    --metal:#14304a; --line:#dde3e8; --copper:#d81f35; --copper-dark:#a8172a; --ok:#4c7a53;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;overflow:hidden;}
+  body{display:flex;flex-direction:column;}
+  ::-webkit-scrollbar{width:24px;height:24px;}
+  ::-webkit-scrollbar-track{background:var(--paper-dim);}
+  ::-webkit-scrollbar-thumb{background:var(--copper);border-radius:12px;border:5px solid var(--paper-dim);}
+  ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background:var(--copper-dark);}
+  .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  input{font-family:inherit;font-size:14px;border-radius:10px;border:1.5px solid var(--line);padding:11px 13px;}
+  label{font-weight:700;font-size:12.5px;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-soft);display:block;margin-bottom:6px;}
+  .demo-nav{flex-shrink:0;position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
+  .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
+  .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
+  .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  #root{width:100%;max-width:900px;margin:24px auto 40px;background:var(--paper);display:none;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);flex:1;min-height:0;flex-direction:column;}
+  #lockOverlay{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;}
+  .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;box-shadow:0 0 0 1px var(--line);}
+  .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
+  .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;border:none;}
+  .lock-err{color:var(--copper-dark);font-size:12.5px;font-weight:600;text-align:center;min-height:16px;}
+  .r-body{flex:1;min-height:0;padding:28px 30px;display:flex;flex-direction:column;gap:18px;overflow-y:auto;}
+  .r-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;flex-shrink:0;}
+  .r-row{display:flex;gap:12px;flex-wrap:wrap;flex-shrink:0;align-items:flex-end;}
+  .r-field{flex:1;min-width:150px;}
+  .go-btn{background:var(--copper);color:#fff;border-radius:10px;padding:13px 20px;font-weight:800;font-size:14px;letter-spacing:0.02em;white-space:nowrap;}
+  .go-btn:disabled{opacity:0.6;}
+  .csv-btn{background:var(--metal);color:#fff;border-radius:10px;padding:11px 18px;font-weight:700;font-size:13px;white-space:nowrap;}
+  .csv-btn:disabled{opacity:0.5;}
+  .quick-row{display:flex;gap:8px;flex-wrap:wrap;flex-shrink:0;}
+  .quick-btn{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:700;color:var(--ink-soft);}
+  .quick-btn:hover{border-color:var(--copper);color:var(--ink);}
+  .stat-row{display:flex;gap:14px;flex-wrap:wrap;flex-shrink:0;}
+  .stat-card{flex:1;min-width:140px;background:var(--paper-dim);border-radius:12px;padding:14px 16px;}
+  .stat-card .num{font-family:'Anton',system-ui,sans-serif;font-size:22px;color:var(--ink);}
+  .stat-card .lbl{font-size:11.5px;color:var(--ink-soft);font-weight:700;text-transform:uppercase;letter-spacing:0.03em;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th{text-align:left;color:var(--ink-soft);font-size:11px;text-transform:uppercase;letter-spacing:0.03em;font-weight:700;padding:8px 10px;border-bottom:2px solid var(--line);}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);}
+  tr.total-row td{font-weight:800;border-top:2px solid var(--ink);border-bottom:none;}
+  .review-box{background:#fff6e0;border:1.5px solid #e8c468;border-radius:10px;padding:12px 14px;font-size:12.5px;color:#6b5213;}
+  .review-box ul{margin:6px 0 0;padding-left:18px;}
+  .empty-note{color:var(--ink-soft);font-size:12.5px;font-style:italic;}
+  .hint{color:var(--ink-soft);font-size:12px;}
+  @media (max-width:760px){
+    html,body{height:auto;overflow:visible;}
+    #root{margin:0;border-radius:0;box-shadow:none;min-height:0;}
+  }
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+<div class="demo-nav">
+  <a href="kitchen.html">Kitchen Screen</a>
+  <a href="till.html">Staff Till</a>
+  <a href="specials.html">Post a Special</a>
+  <a href="menu.html">Edit Menu</a>
+  <a href="reports.html" class="on">Reports</a>
+  <a href="index.html?preview=1">View Customer App Screen</a>
+  <button class="refresh-toggle" onclick="window.hardRefreshApp && window.hardRefreshApp()" title="Force-reload the app (clears cache)" aria-label="Refresh app">⟳</button>
+  <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
+</div>
+
+<div id="lockOverlay"></div>
+
+<div id="root">
+  <div class="r-body">
+    <div class="r-head">
+      <div class="display" style="font-size:24px;">Sales &amp; VAT report</div>
+      <div class="hint">Built straight from this app's own order records — no waiting on anything else.</div>
+    </div>
+
+    <div class="quick-row">
+      <button type="button" class="quick-btn" onclick="setRange('today')">Today</button>
+      <button type="button" class="quick-btn" onclick="setRange('week')">This week</button>
+      <button type="button" class="quick-btn" onclick="setRange('month')">This month</button>
+      <button type="button" class="quick-btn" onclick="setRange('last-month')">Last month</button>
+    </div>
+
+    <div class="r-row">
+      <div class="r-field"><label>From</label><input type="date" id="fFrom"></div>
+      <div class="r-field"><label>To</label><input type="date" id="fTo"></div>
+      <button class="go-btn" id="goBtn" onclick="runReport()">Generate report</button>
+      <button class="csv-btn" id="csvBtn" onclick="exportCsv()" disabled>Export CSV</button>
+    </div>
+
+    <div id="reportArea"><div class="empty-note">Pick a date range and tap "Generate report".</div></div>
+  </div>
+</div>
+
+<script>
+  // ---------- Firebase ----------
+  var firebaseConfig = {
+    apiKey: "AIzaSyAbc7L05f4q6GRD6IhMkMXQ2S50pPMrNcc",
+    authDomain: "prime-management-clients.firebaseapp.com",
+    projectId: "prime-management-clients",
+    storageBucket: "prime-management-clients.firebasestorage.app",
+    messagingSenderId: "704357986960",
+    appId: "1:704357986960:web:ea68af88543ac56fd3de15",
+    measurementId: "G-50Y0Q0QD8T"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var db = firebase.firestore();
+  var CLIENT = db.collection("clients").doc("tryline");
+
+  // Sound mute toggle — shared across staff screens, no chime fires on this
+  // page (no live order queue here), but the icon stays in sync.
+  var SOUND_KEY = "tryline_sound_muted";
+  function soundMuted(){ try{ return localStorage.getItem(SOUND_KEY) === "1"; }catch(e){ return false; } }
+  function renderSoundIcon(){
+    var btn = document.getElementById("soundToggle");
+    if(!btn) return;
+    var muted = soundMuted();
+    btn.textContent = muted ? "🔇" : "🔊";
+    btn.title = muted ? "New-order sound is OFF — tap to unmute" : "New-order sound is ON — tap to mute";
+  }
+  window.toggleStaffSound = function(){
+    try{ localStorage.setItem(SOUND_KEY, soundMuted() ? "0" : "1"); }catch(e){}
+    renderSoundIcon();
+  };
+  renderSoundIcon();
+
+  // ---------- Access lock (same shared staff PIN as the other staff pages) ----------
+  var ACCESS_DOC = CLIENT.collection("meta").doc("access");
+  var LOCAL_KEY = "tryline_staff_pin";
+  var FALLBACK_PIN = "1337";
+  function activePin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : FALLBACK_PIN; }
+  function showLock(errMsg){
+    document.getElementById("lockOverlay").innerHTML =
+      '<div class="lock-card">'
+      + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
+      + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
+      + '<div class="lock-err">'+(errMsg||"")+'</div>'
+      + '<button onclick="submitLock()">Unlock</button>'
+      + '</div>';
+    document.getElementById("lockInput").focus();
+  }
+  window.submitLock = function(){
+    var val = (document.getElementById("lockInput").value || "").trim();
+    if(!val){ showLock("Enter a PIN first."); return; }
+    ACCESS_DOC.get().then(function(doc){
+      if(val === activePin(doc)){ try{ localStorage.setItem(LOCAL_KEY, val); }catch(e){} unlockUI(); }
+      else { showLock("That's not it — try again."); }
+    }).catch(function(){ showLock("Couldn't check that — check your connection and try again."); });
+  };
+  function unlockUI(){
+    document.getElementById("lockOverlay").style.display = "none";
+    document.getElementById("root").style.display = "flex";
+  }
+  (function checkAccess(){
+    var saved; try{ saved = localStorage.getItem(LOCAL_KEY); }catch(e){ saved = null; }
+    ACCESS_DOC.get().then(function(doc){
+      if(saved && saved === activePin(doc)){ unlockUI(); return; }
+      showLock();
+    }).catch(function(){
+      if(saved){ unlockUI(); } else { showLock("No connection yet — try again once you're online."); }
+    });
+  })();
+
+  // ---------- Date range helpers ----------
+  function toInputDate(d){
+    var y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,"0"), day=String(d.getDate()).padStart(2,"0");
+    return y+"-"+m+"-"+day;
+  }
+  function startOfWeek(d){
+    var x = new Date(d); var day = x.getDay(); var diff = (day===0?-6:1)-day; // Monday start
+    x.setDate(x.getDate()+diff); x.setHours(0,0,0,0); return x;
+  }
+  window.setRange = function(which){
+    var now = new Date(), from, to;
+    if(which==="today"){ from = new Date(now); to = new Date(now); }
+    else if(which==="week"){ from = startOfWeek(now); to = new Date(now); }
+    else if(which==="month"){ from = new Date(now.getFullYear(), now.getMonth(), 1); to = new Date(now); }
+    else if(which==="last-month"){ from = new Date(now.getFullYear(), now.getMonth()-1, 1); to = new Date(now.getFullYear(), now.getMonth(), 0); }
+    document.getElementById("fFrom").value = toInputDate(from);
+    document.getElementById("fTo").value = toInputDate(to);
+    runReport();
+  };
+
+  // ---------- Report generation ----------
+  // Prices on every order line are VAT-INCLUSIVE (what the customer actually
+  // paid), with the VAT rate for that line stored alongside it (see the vat
+  // field on each menu item in index.html). To get Net/VAT split per rate we
+  // back it out: net = gross / (1 + rate/100).
+  window.runReport = async function(){
+    var fromVal = document.getElementById("fFrom").value;
+    var toVal = document.getElementById("fTo").value;
+    if(!fromVal || !toVal){ alert("Pick both a from and to date first."); return; }
+    var from = new Date(fromVal+"T00:00:00");
+    var to = new Date(toVal+"T23:59:59.999");
+    if (to < from){ alert("The 'To' date is before the 'From' date."); return; }
+
+    var btn = document.getElementById("goBtn");
+    btn.disabled = true; btn.textContent = "Generating…";
+    document.getElementById("csvBtn").disabled = true;
+    document.getElementById("reportArea").innerHTML = '<div class="empty-note">Pulling orders…</div>';
+
+    try {
+      var snap = await CLIENT.collection("orders")
+        .where("createdAt", ">=", firebase.firestore.Timestamp.fromDate(from))
+        .where("createdAt", "<=", firebase.firestore.Timestamp.fromDate(to))
+        .orderBy("createdAt", "asc")
+        .get();
+
+      var byRate = {}; // rate -> { gross, count }
+      var flagged = []; // vatReview items needing a human eye
+      var totalGross = 0, totalOrders = snap.size, totalPaidOnline = 0, totalPayAtTill = 0;
+
+      snap.forEach(function(doc){
+        var o = doc.data();
+        var orderGross = 0;
+        (o.items||[]).forEach(function(line){
+          var lineGross = (Number(line.price)||0) * (Number(line.qty)||0);
+          orderGross += lineGross;
+          var rate = (line.vat===undefined || line.vat===null) ? "unset" : Number(line.vat);
+          if(!byRate[rate]) byRate[rate] = { gross:0, count:0 };
+          byRate[rate].gross += lineGross;
+          byRate[rate].count += 1;
+          if(line.vatReview){
+            flagged.push({ order:o.number||doc.id, name:line.name||"(unnamed item)", rate:rate, gross:lineGross });
+          }
+        });
+        totalGross += orderGross;
+        if(o.paid){ totalPaidOnline += orderGross; } else { totalPayAtTill += orderGross; }
+      });
+
+      renderReport({
+        from: fromVal, to: toVal,
+        byRate: byRate, flagged: flagged,
+        totalGross: totalGross, totalOrders: totalOrders,
+        totalPaidOnline: totalPaidOnline, totalPayAtTill: totalPayAtTill
+      });
+      lastReport = { from: fromVal, to: toVal, byRate: byRate, flagged: flagged, totalGross: totalGross, totalOrders: totalOrders };
+      document.getElementById("csvBtn").disabled = (totalOrders === 0);
+    } catch(err){
+      console.error("report error", err);
+      document.getElementById("reportArea").innerHTML = '<div class="empty-note">Couldn\'t load that range — check your connection and try again.</div>';
+    } finally {
+      btn.disabled = false; btn.textContent = "Generate report";
+    }
+  };
+
+  var lastReport = null;
+
+  function money(n){ return "€"+(Number(n)||0).toFixed(2); }
+
+  function renderReport(r){
+    var rates = Object.keys(r.byRate).sort(function(a,b){
+      if(a==="unset") return 1; if(b==="unset") return -1;
+      return Number(a)-Number(b);
+    });
+    var totalNet = 0, totalVat = 0;
+    var rows = rates.map(function(rate){
+      var bucket = r.byRate[rate];
+      var rateLabel = rate==="unset" ? "No rate set" : rate+"%";
+      var net, vat;
+      if(rate==="unset"){ net = bucket.gross; vat = 0; }
+      else { net = bucket.gross / (1 + Number(rate)/100); vat = bucket.gross - net; }
+      totalNet += net; totalVat += vat;
+      return '<tr><td>'+rateLabel+'</td><td>'+bucket.count+'</td><td>'+money(net)+'</td><td>'+money(vat)+'</td><td>'+money(bucket.gross)+'</td></tr>';
+    }).join("");
+
+    var html = '';
+    html += '<div class="stat-row">'
+      + '<div class="stat-card"><div class="num">'+r.totalOrders+'</div><div class="lbl">Orders</div></div>'
+      + '<div class="stat-card"><div class="num">'+money(r.totalGross)+'</div><div class="lbl">Gross takings</div></div>'
+      + '<div class="stat-card"><div class="num">'+money(totalVat)+'</div><div class="lbl">VAT total</div></div>'
+      + '<div class="stat-card"><div class="num">'+money(r.totalPayAtTill)+'</div><div class="lbl">Pay at till</div></div>'
+      + '</div>';
+
+    if(r.totalOrders === 0){
+      html += '<div class="empty-note">No orders in that range.</div>';
+    } else {
+      html += '<table><thead><tr><th>VAT rate</th><th>Lines</th><th>Net</th><th>VAT</th><th>Gross</th></tr></thead><tbody>'
+        + rows
+        + '<tr class="total-row"><td>Total</td><td></td><td>'+money(totalNet)+'</td><td>'+money(totalVat)+'</td><td>'+money(r.totalGross)+'</td></tr>'
+        + '</tbody></table>';
+    }
+
+    if(r.flagged.length){
+      html += '<div class="review-box"><strong>'+r.flagged.length+' item line(s) flagged for a VAT double-check</strong> (set up when a menu item\'s correct rate was genuinely ambiguous — e.g. hot vs cold):'
+        + '<ul>'+r.flagged.map(function(f){ return '<li>Order #'+f.order+' — '+f.name+' ('+(f.rate==="unset"?"no rate":f.rate+"%")+', '+money(f.gross)+')</li>'; }).join("")+'</ul></div>';
+    }
+
+    document.getElementById("reportArea").innerHTML = html;
+  }
+
+  window.exportCsv = function(){
+    if(!lastReport) return;
+    var rates = Object.keys(lastReport.byRate).sort(function(a,b){
+      if(a==="unset") return 1; if(b==="unset") return -1;
+      return Number(a)-Number(b);
+    });
+    var lines = [];
+    lines.push("The Tryline — Sales & VAT report");
+    lines.push("From,"+lastReport.from);
+    lines.push("To,"+lastReport.to);
+    lines.push("");
+    lines.push("VAT Rate,Lines,Net,VAT,Gross");
+    var totalNet=0, totalVat=0, totalGross=0;
+    rates.forEach(function(rate){
+      var bucket = lastReport.byRate[rate];
+      var rateLabel = rate==="unset" ? "No rate set" : rate+"%";
+      var net, vat;
+      if(rate==="unset"){ net = bucket.gross; vat = 0; } else { net = bucket.gross/(1+Number(rate)/100); vat = bucket.gross-net; }
+      totalNet+=net; totalVat+=vat; totalGross+=bucket.gross;
+      lines.push([rateLabel, bucket.count, net.toFixed(2), vat.toFixed(2), bucket.gross.toFixed(2)].join(","));
+    });
+    lines.push(["Total","",totalNet.toFixed(2),totalVat.toFixed(2),totalGross.toFixed(2)].join(","));
+    if(lastReport.flagged.length){
+      lines.push("");
+      lines.push("Flagged for VAT review");
+      lines.push("Order,Item,Rate,Gross");
+      lastReport.flagged.forEach(function(f){
+        lines.push([f.order, '"'+String(f.name).replace(/"/g,'""')+'"', (f.rate==="unset"?"no rate":f.rate+"%"), f.gross.toFixed(2)].join(","));
+      });
+    }
+    var csv = lines.join("\r\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "tryline-vat-report_"+lastReport.from+"_to_"+lastReport.to+".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  };
+
+  // Default range: today.
+  setRange("today");
+</script>
+
+</body>
+</html>

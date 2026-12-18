@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Tryline — Post a Special</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="shortcut icon" href="/icons/tryline.ico">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
+<script>
+  if ("serviceWorker" in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function(){
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("/sw.js").then(function(reg){ reg.update(); }).catch(function(){});
+    });
+  }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then(function(regs){
+      return Promise.all(regs.map(function(r){ return r.unregister(); }));
+    }) : null).then(function(){
+      return ("caches" in window) ? caches.keys().then(function(keys){
+        return Promise.all(keys.map(function(k){ return caches.delete(k); }));
+      }) : null;
+    }).then(function(){ window.location.reload(true); }).catch(function(){ window.location.reload(true); });
+  };
+</script>
+<style>
+  :root{
+    --ink:#16232f; --ink-soft:#4d5c68; --paper:#ffffff; --paper-dim:#eef1f4;
+    --metal:#14304a; --line:#dde3e8; --copper:#d81f35; --copper-dark:#a8172a; --ok:#4c7a53;
+  }
+  *{box-sizing:border-box;}
+  /* Lock the page to the viewport (no document scroll) on a desktop/EPOS
+     screen. body is a flex column (demo-nav, then whichever of
+     lockOverlay/#root is showing); each of those gets flex:1;min-height:0
+     so a too-tall child shrinks via --s-scale on #liveList instead of
+     growing the whole page — same pattern as till.html/kitchen.html, see
+     their CSS comments for why min-height:0 is needed on every link in
+     the chain. Released below max-width:760px, where there's more usable
+     width than height to spend and normal scrolling is the better trade. */
+  html,body{height:100%;margin:0;background:#e9edf1;color:var(--ink);font-family:'Oswald',system-ui,sans-serif;overflow:hidden;}
+  body{display:flex;flex-direction:column;}
+  /* The EPOS screen's default scrollbar is only a few px wide and hard to
+     grab with a finger or stylus. Widen it and give it a high-contrast
+     thumb so staff can actually drag it, in addition to normal
+     flick-scrolling. ::-webkit-scrollbar covers Chrome/Edge (what the EPOS
+     runs). Deliberately NOT setting the standard scrollbar-width/
+     scrollbar-color properties here — once those are set, Chrome switches
+     to rendering via them instead of ::-webkit-scrollbar, and that standard
+     only offers auto/thin/none (no "wide" option), which silently undoes
+     the width below while still applying the color. */
+  ::-webkit-scrollbar{width:24px;height:24px;}
+  ::-webkit-scrollbar-track{background:var(--paper-dim);}
+  ::-webkit-scrollbar-thumb{background:var(--copper);border-radius:12px;border:5px solid var(--paper-dim);}
+  ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background:var(--copper-dark);}
+  .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  input,textarea{font-family:inherit;font-size:14px;border-radius:10px;border:1.5px solid var(--line);padding:11px 13px;width:100%;}
+  label{font-weight:700;font-size:12.5px;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-soft);display:block;margin-bottom:6px;}
+  /* Compact horizontal chips rather than a tall stack of full-width rows —
+     with 5 audiences that stack was ~270px of vertical space on its own,
+     a big part of why this form didn't fit a shorter screen. */
+  .check{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1.5px solid var(--line);border-radius:999px;background:#fff;text-align:left;white-space:nowrap;}
+  .check.on{border-color:var(--copper);background:#fdecee;}
+  .demo-nav{flex-shrink:0;position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
+  .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
+  .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
+  .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  #root{width:100%;max-width:960px;margin:24px auto 40px;background:var(--paper);display:none;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);flex:1;min-height:0;}
+  #lockOverlay{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;}
+  .live-row{flex-shrink:0;}
+  #liveList .live-row > div > div:first-child{font-size:calc(13.5px * var(--s-scale,1));}
+  #liveList .live-row > div > div:last-child{font-size:calc(11.5px * var(--s-scale,1));}
+  #liveList .live-row{padding:calc(10px * var(--s-scale,1)) calc(12px * var(--s-scale,1));}
+  .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;box-shadow:0 0 0 1px var(--line);}
+  .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
+  .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;border:none;}
+  .lock-err{color:var(--copper-dark);font-size:12.5px;font-weight:600;text-align:center;min-height:16px;}
+  .panel-preview{width:320px;flex-shrink:0;}
+  .live-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--paper-dim);border-radius:10px;padding:10px 12px;}
+  .live-row .end-btn{color:var(--copper-dark);font-weight:700;font-size:12px;}
+  @media (max-width:760px){
+    /* Narrower than it is short here — release the hard page-lock and go
+       back to ordinary scrolling instead of shrinking text to fit. */
+    html,body{height:auto;overflow:visible;}
+    #root{flex-direction:column;max-width:100%;margin:0;border-radius:0;box-shadow:none;min-height:0;}
+    .form-col{overflow:visible;}
+    #liveWrap,#liveList{flex:none;overflow:visible;}
+    .panel-preview{width:100%;}
+  }
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+<div class="demo-nav">
+  <a href="kitchen.html">Kitchen Screen</a>
+  <a href="till.html">Staff Till</a>
+  <a href="specials.html" class="on">Post a Special</a>
+  <a href="menu.html">Edit Menu</a>
+  <a href="reports.html">Reports</a>
+  <a href="index.html?preview=1">View Customer App Screen</a>
+  <button class="refresh-toggle" onclick="window.hardRefreshApp && window.hardRefreshApp()" title="Force-reload the app (clears cache)" aria-label="Refresh app">⟳</button>
+  <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
+</div>
+
+<div id="lockOverlay"></div>
+
+<div id="root">
+  <div class="form-col" style="flex:1;min-height:0;padding:28px 30px;display:flex;flex-direction:column;gap:16px;border-right:1.5px solid var(--line);overflow-y:auto;">
+    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;flex-shrink:0;">
+      <div class="display" style="font-size:24px;">Post a special</div>
+      <div style="color:var(--ink-soft);font-size:13px;">Goes live in the app instantly.</div>
+    </div>
+    <div style="flex-shrink:0;"><label>Special name</label><input type="text" id="fName" placeholder="Match Day Combo" /></div>
+    <div style="flex-shrink:0;"><label>Short description</label><textarea rows="2" id="fDesc" placeholder="Bacon roll + filter coffee, today only">​</textarea></div>
+    <div style="display:flex;gap:12px;flex-shrink:0;">
+      <div style="flex:1;"><label>Price (€)</label><input type="number" step="0.10" min="0" id="fPrice" placeholder="7.50" /></div>
+      <div style="flex:1;"><label>Available</label><input type="text" id="fAvail" placeholder="Sat, until sold out" /></div>
+    </div>
+    <div style="flex-shrink:0;">
+      <label style="margin-bottom:10px;">Who should see this?</label>
+      <div id="audienceRow" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    </div>
+    <div id="formStep" style="flex-shrink:0;">
+      <button class="display" onclick="publish()" style="background:var(--copper);color:var(--paper);border-radius:10px;padding:15px;font-size:15px;letter-spacing:0.03em;width:100%;">Publish special</button>
+    </div>
+    <div id="doneStep" style="display:none;flex-direction:column;gap:10px;flex-shrink:0;">
+      <div id="doneMsg" style="background:#e5efe6;border:1.5px solid var(--ok);color:#345c39;border-radius:10px;padding:14px;font-weight:700;font-size:14px;"></div>
+      <button onclick="again()" style="background:none;color:var(--ink-soft);font-weight:600;font-size:13px;align-self:flex-start;">Post another</button>
+    </div>
+
+    <div id="liveWrap" style="margin-top:8px;flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
+      <label style="margin-bottom:0;flex-shrink:0;">Live right now</label>
+      <div id="liveList" style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:calc(8px * var(--s-scale,1));"></div>
+    </div>
+  </div>
+
+  <div class="panel-preview" style="background:var(--metal);padding:28px 24px;display:flex;flex-direction:column;gap:16px;overflow:hidden;">
+    <div class="display" style="color:#a9b8c4;font-size:13px;">Live preview — customer app</div>
+    <div id="previewCard" style="background:var(--copper);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;">
+      <div class="display" style="color:#fff;font-size:11px;letter-spacing:0.08em;">★ Today's special</div>
+      <div class="display" style="color:#fff;font-size:19px;" id="pvName">Your special</div>
+      <div style="color:#f4e3e6;font-size:12.5px;" id="pvDesc">Short description shows here</div>
+      <div style="color:#fff;font-weight:800;font-size:16px;" id="pvPrice">€0.00</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---------- Firebase ----------
+  var firebaseConfig = {
+    apiKey: "AIzaSyAbc7L05f4q6GRD6IhMkMXQ2S50pPMrNcc",
+    authDomain: "prime-management-clients.firebaseapp.com",
+    projectId: "prime-management-clients",
+    storageBucket: "prime-management-clients.firebasestorage.app",
+    messagingSenderId: "704357986960",
+    appId: "1:704357986960:web:ea68af88543ac56fd3de15",
+    measurementId: "G-50Y0Q0QD8T"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var db = firebase.firestore();
+  var CLIENT = db.collection("clients").doc("tryline");
+
+  // New-order sound mute toggle — shared across every staff screen via
+  // localStorage; the chime itself only plays on the Till/Kitchen screens
+  // that actually watch the live order queue, but the on/off state (and
+  // this icon) is the same everywhere so it's never a surprise which way
+  // it's set.
+  var SOUND_KEY = "tryline_sound_muted";
+  function soundMuted(){ try{ return localStorage.getItem(SOUND_KEY) === "1"; }catch(e){ return false; } }
+  function renderSoundIcon(){
+    var btn = document.getElementById("soundToggle");
+    if(!btn) return;
+    var muted = soundMuted();
+    btn.textContent = muted ? "🔇" : "🔊";
+    btn.title = muted ? "New-order sound is OFF — tap to unmute" : "New-order sound is ON — tap to mute";
+  }
+  window.toggleStaffSound = function(){
+    try{ localStorage.setItem(SOUND_KEY, soundMuted() ? "0" : "1"); }catch(e){}
+    renderSoundIcon();
+  };
+  renderSoundIcon();
+
+  // ---------- Access lock ----------
+  // Same shared staff PIN as kitchen.html (clients/tryline/meta/access,
+  // same localStorage key) — logging in on one unlocks the other on this
+  // device. See kitchen.html for the fuller explanation.
+  var ACCESS_DOC = CLIENT.collection("meta").doc("access");
+  var LOCAL_KEY = "tryline_staff_pin";
+  var FALLBACK_PIN = "1337";
+
+  function activePin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : FALLBACK_PIN; }
+
+  function showLock(errMsg){
+    document.getElementById("lockOverlay").innerHTML =
+      '<div class="lock-card">'
+      + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
+      + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
+      + '<div class="lock-err">'+(errMsg||"")+'</div>'
+      + '<button onclick="submitLock()">Unlock</button>'
+      + '</div>';
+    document.getElementById("lockInput").focus();
+  }
+
+  window.submitLock = function(){
+    var val = (document.getElementById("lockInput").value || "").trim();
+    if(!val){ showLock("Enter a PIN first."); return; }
+    ACCESS_DOC.get().then(function(doc){
+      if(val === activePin(doc)){ try{ localStorage.setItem(LOCAL_KEY, val); }catch(e){} unlockUI(); }
+      else { showLock("That's not it — try again."); }
+    }).catch(function(){ showLock("Couldn't check that — check your connection and try again."); });
+  };
+
+  function unlockUI(){
+    document.getElementById("lockOverlay").style.display = "none";
+    document.getElementById("root").style.display = "flex";
+    injectChangePinControl();
+  }
+
+  function injectChangePinControl(){
+    if(document.getElementById("changePinBtn")) return;
+    var btn = document.createElement("button");
+    btn.id = "changePinBtn";
+    btn.textContent = "Change PIN";
+    btn.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:600;background:rgba(20,48,74,0.88);color:#fff;border-radius:8px;padding:8px 12px;font-size:11.5px;font-weight:700;";
+    btn.onclick = function(){
+      var next = prompt("Set a new staff PIN — this replaces the current one for every device:");
+      if(!next) return;
+      next = next.trim();
+      if(!next) return;
+      ACCESS_DOC.set({ kitchenPin: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function(){
+        try{ localStorage.setItem(LOCAL_KEY, next); }catch(e){}
+        alert("PIN updated. Other devices will be asked for the new one next time they're opened.");
+      }).catch(function(){ alert("Couldn't save that — check your connection and try again."); });
+    };
+    document.body.appendChild(btn);
+  }
+
+  (function checkAccess(){
+    var saved; try{ saved = localStorage.getItem(LOCAL_KEY); }catch(e){ saved = null; }
+    ACCESS_DOC.get().then(function(doc){
+      if(saved && saved === activePin(doc)){ unlockUI(); return; }
+      showLock();
+    }).catch(function(){
+      if(saved){ unlockUI(); } else { showLock("No connection yet — try again once you're online."); }
+    });
+  })();
+
+  var AUDIENCES = [
+    { id: "everyone", label: "Everyone" },
+    { id: "player", label: "Players" },
+    { id: "coach", label: "Coaches" },
+    { id: "parent", label: "Parents / Guardians" },
+    { id: "supporter", label: "Supporters" }
+  ];
+  var audienceState = { everyone: true };
+
+  function renderAudience(){
+    document.getElementById("audienceRow").innerHTML = AUDIENCES.map(function(a){
+      var on = !!audienceState[a.id];
+      return '<button type="button" class="check '+(on?"on":"")+'" onclick="toggleAudience(\''+a.id+'\')">'
+        + '<span style="width:14px;height:14px;border-radius:4px;border:1.5px solid '+(on?"var(--copper)":"#c7c0ae")+';background:'+(on?"var(--copper)":"#fff")+';flex-shrink:0;"></span>'
+        + '<span style="font-weight:600;font-size:13px;">'+a.label+'</span></button>';
+    }).join("");
+  }
+  window.toggleAudience = function(id){
+    if(id==="everyone"){
+      audienceState = { everyone: !audienceState.everyone };
+    } else {
+      audienceState.everyone = false;
+      audienceState[id] = !audienceState[id];
+    }
+    renderAudience();
+  };
+  renderAudience();
+
+  function fields(){
+    return {
+      name: document.getElementById("fName").value.trim(),
+      desc: document.getElementById("fDesc").value.trim(),
+      price: parseFloat(document.getElementById("fPrice").value) || 0,
+      avail: document.getElementById("fAvail").value.trim()
+    };
+  }
+  function updatePreview(){
+    var f = fields();
+    document.getElementById("pvName").textContent = f.name || "Your special";
+    document.getElementById("pvDesc").textContent = f.desc || "Short description shows here";
+    document.getElementById("pvPrice").textContent = "€"+f.price.toFixed(2);
+  }
+  ["fName","fDesc","fPrice","fAvail"].forEach(function(id){
+    document.getElementById(id).addEventListener("input", updatePreview);
+  });
+
+  window.publish = async function(){
+    var f = fields();
+    if(!f.name){ alert("Give the special a name first."); return; }
+    var audience = audienceState.everyone ? [] : Object.keys(audienceState).filter(function(k){return audienceState[k];});
+    var btn = document.querySelector("#formStep button");
+    btn.disabled = true; btn.textContent = "Publishing…";
+    try {
+      await CLIENT.collection("specials").add({
+        name: f.name, desc: f.desc, price: f.price, availability: f.avail,
+        audience: audience, active: true,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      var targets = audience.length ? audience.join(", ") : "everyone";
+      document.getElementById("doneMsg").textContent = "✓ Published — live in the app for " + targets;
+      document.getElementById("formStep").style.display = "none";
+      document.getElementById("doneStep").style.display = "flex";
+    } catch(err){
+      console.error(err);
+      alert("That didn't publish — check your connection and try again.");
+    } finally {
+      btn.disabled = false; btn.textContent = "Publish special";
+    }
+  };
+  window.again = function(){
+    document.getElementById("fName").value = "";
+    document.getElementById("fDesc").value = "";
+    document.getElementById("fPrice").value = "";
+    document.getElementById("fAvail").value = "";
+    audienceState = { everyone: true };
+    renderAudience();
+    updatePreview();
+    document.getElementById("formStep").style.display = "block";
+    document.getElementById("doneStep").style.display = "none";
+  };
+
+  // Shrink-to-fit, same pattern as till.html/kitchen.html's queue/column
+  // lists: tries scale 1, backs off in small steps until the content fits
+  // its available height with no scrollbar, or hits the floor. Floor is a
+  // little higher than till's queue (0.55 vs 0.45) since this list is
+  // usually short (a handful of live specials at most) and legibility
+  // matters more here than cramming in volume.
+  function shrinkToFit(scaleEl, measureEl, varName, min, step){
+    min = min === undefined ? 0.55 : min;
+    step = step === undefined ? 0.04 : step;
+    var scale = 1;
+    scaleEl.style.setProperty(varName, scale);
+    var guard = 0;
+    while (measureEl.scrollHeight > measureEl.clientHeight && scale > min && guard < 30) {
+      scale = Math.max(min, scale - step);
+      scaleEl.style.setProperty(varName, scale);
+      guard++;
+    }
+  }
+  function fitLiveList(){
+    if (window.innerWidth <= 760) return; // mobile falls back to normal scroll
+    var el = document.getElementById("liveList");
+    if (el) shrinkToFit(el, el, "--s-scale");
+  }
+
+  // Live list of currently-active specials, with a one-tap way to retire one.
+  CLIENT.collection("specials").where("active","==",true).orderBy("createdAt","desc")
+    .onSnapshot(function(snap){
+      var list = snap.docs;
+      document.getElementById("liveList").innerHTML = list.length ? list.map(function(d){
+        var data = d.data();
+        var who = (data.audience && data.audience.length) ? data.audience.join(", ") : "everyone";
+        return '<div class="live-row"><div><div style="font-weight:700;">'+ (data.name||"") +' — €'+Number(data.price||0).toFixed(2)+'</div>'
+          + '<div style="color:var(--ink-soft);">for '+who+(data.availability?(" · "+data.availability):"")+'</div></div>'
+          + '<button class="end-btn" onclick="endSpecial(\''+d.id+'\')">End</button></div>';
+      }).join("") : '<div style="color:var(--ink-soft);font-size:12.5px;font-style:italic;">Nothing live right now.</div>';
+      fitLiveList();
+    }, function(err){ console.error("specials list error", err); });
+
+  window.addEventListener("resize", (function(){
+    var t;
+    return function(){ clearTimeout(t); t = setTimeout(fitLiveList, 150); };
+  })());
+
+  window.endSpecial = function(id){
+    CLIENT.collection("specials").doc(id).update({ active: false }).catch(function(err){
+      console.error(err);
+      alert("Couldn't end that special — try again.");
+    });
+  };
+
+  updatePreview();
+</script>
+
+</body>
+</html>

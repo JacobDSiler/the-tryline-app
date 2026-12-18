@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Tryline — Kitchen Screen</title>
+<link rel="manifest" href="/manifest-kitchen.json">
+<meta name="theme-color" content="#0d2136">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="shortcut icon" href="/icons/tryline.ico">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<script>
+  if ("serviceWorker" in navigator) {
+    let hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").then((reg) => reg.update()).catch(() => {});
+    });
+  }
+  window.hardRefreshApp = function(){
+    Promise.resolve(("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((r) => r.unregister()))) : null)
+      .then(() => ("caches" in window) ? caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))) : null)
+      .then(() => window.location.reload(true))
+      .catch(() => window.location.reload(true));
+  };
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ink:#16232f; --ink-soft:#4d5c68; --paper:#ffffff; --paper-dim:#eef1f4;
+    --metal:#14304a; --metal-2:#0d2136; --line:#dde3e8;
+    --copper:#d81f35; --copper-dark:#a8172a;
+    /* Solid, saturated fills (not pale tints) so proximity to the ETA
+       reads as a color at a glance from a few feet away, not something
+       you have to read the text of to notice. */
+    --green-bg:#2f9e44; --green-tx:#ffffff; --green-bd:#2f9e44;
+    --amber-bg:#f08c00; --amber-tx:#ffffff; --amber-bd:#f08c00;
+    --red-bg:#e03131; --red-tx:#ffffff; --red-bd:#e03131;
+  }
+  *{box-sizing:border-box;}
+  /* height:100% + overflow:hidden on html/body, with body itself a flex
+     column, is what makes the shrink-to-fit scheme below actually work:
+     without a hard cap somewhere, a too-tall child doesn't get capped and
+     told to shrink — it just grows the whole page and lets the page
+     itself scroll instead, which is exactly what this is meant to avoid. */
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--metal-2);color:var(--ink);font-family:'Oswald',system-ui,sans-serif;}
+  body{display:flex;flex-direction:column;}
+  .display{font-family:'Anton',system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.02em;}
+  button{font-family:inherit;cursor:pointer;border:none;}
+  .col-title{font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:0.06em;color:#e4dccb;}
+  .demo-nav{flex-shrink:0;position:sticky;top:0;z-index:500;background:var(--metal);display:flex;gap:0;justify-content:center;font-size:13px;font-weight:700;}
+  .demo-nav a{color:#a9b8c4;padding:10px 16px;text-decoration:none;}
+  .demo-nav a.on{color:#fff;border-bottom:2px solid var(--copper);}
+  .sound-toggle{position:absolute;right:6px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  .refresh-toggle{position:absolute;right:34px;top:3px;background:none;border:none;color:#a9b8c4;font-size:17px;cursor:pointer;padding:5px 7px;line-height:1;}
+  #root{flex:1;min-height:0;display:flex;flex-direction:column;}
+  /* min-height:0 on .board matters for the same reason it does on the
+     till's queue sidebar: without it, a flex child won't shrink below
+     its own content's natural size, so a column full of cards would grow
+     the whole board — and the whole page with it — taller than the
+     viewport instead of being capped and handed to shrinkToFit() below. */
+  .board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:2px;background:var(--line);}
+  .col{background:#1c1a17;padding:16px;display:flex;flex-direction:column;gap:14px;overflow:hidden;min-height:0;}
+  /* The card list shrinks itself to fit (see shrinkToFit() in the script
+     below) rather than scrolling — every size below is a multiple of
+     --k-scale, which JS dials down per column only as far as that
+     column's current number of orders actually needs, so a quiet column
+     stays full-size and a busy one tightens up instead of needing a
+     scrollbar (tiny ones are hard to use on a kitchen screen). */
+  .col-list{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:calc(14px * var(--k-scale,1));}
+  .card{border-radius:12px;padding:calc(16px * var(--k-scale,1));display:flex;flex-direction:column;gap:calc(10px * var(--k-scale,1));background:#fff;box-shadow:0 2px 10px rgba(0,0,0,0.18);flex-shrink:0;}
+  .eta-badge{border-radius:10px;padding:calc(8px * var(--k-scale,1)) calc(12px * var(--k-scale,1));font-weight:800;font-size:calc(16px * var(--k-scale,1));display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .pay-tag{border-radius:999px;padding:calc(3px * var(--k-scale,1)) calc(11px * var(--k-scale,1));font-size:calc(11.5px * var(--k-scale,1));font-weight:700;letter-spacing:0.03em;text-transform:uppercase;white-space:nowrap;}
+  .role-tag{border-radius:999px;padding:calc(2px * var(--k-scale,1)) calc(9px * var(--k-scale,1));font-size:calc(10.5px * var(--k-scale,1));font-weight:700;letter-spacing:0.03em;text-transform:uppercase;background:var(--paper-dim);color:var(--ink-soft);white-space:nowrap;}
+  .item-line{font-size:calc(17px * var(--k-scale,1));font-weight:700;line-height:1.35;}
+  .requested{font-size:calc(12.5px * var(--k-scale,1));color:var(--ink-soft);font-weight:600;}
+  .notes-line{font-size:calc(12.5px * var(--k-scale,1));color:var(--copper-dark);font-weight:600;font-style:italic;}
+  .action-btn{border-radius:9px;padding:calc(12px * var(--k-scale,1));font-size:calc(15px * var(--k-scale,1));font-weight:800;letter-spacing:0.03em;width:100%;}
+  .print-btn{border-radius:9px;padding:calc(10px * var(--k-scale,1));font-size:calc(13px * var(--k-scale,1));font-weight:700;letter-spacing:0.02em;width:100%;background:var(--paper-dim);color:var(--ink-soft);border:1px solid var(--line);}
+  .clear-btn{border-radius:9px;padding:calc(10px * var(--k-scale,1));font-size:calc(12.5px * var(--k-scale,1));font-weight:700;letter-spacing:0.02em;background:none;color:#8a8a86;border:1px dashed #4a4a46;}
+  @media (max-width:900px){
+    /* Narrow screens stack the three columns instead of shrinking their
+       text — there's more height to borrow from than width here (just
+       let the page scroll down through them, the normal mobile pattern),
+       so turn the desktop's hard viewport cap back off. */
+    html,body{height:auto;overflow:visible;}
+    .board{grid-template-columns:1fr;}
+    .col{max-height:none;overflow:visible;}
+    .col-list{flex:none;overflow:visible;}
+  }
+
+  /* A mild pulse on the badge once an order is overdue — a glow, not a
+     flicker, so it draws the eye from across the kitchen without being
+     jarring or distracting to stare at. */
+  @keyframes overdue-pulse{
+    0%, 100% { box-shadow: 0 0 0 rgba(224,49,49,0); }
+    50% { box-shadow: 0 0 16px 2px rgba(224,49,49,0.55); }
+  }
+  .eta-badge.overdue{ animation: overdue-pulse 1.8s ease-in-out infinite; }
+
+  /* Access lock — kept up until the right PIN is entered (or set, the very
+     first time). Once entered correctly it's remembered on this browser
+     forever, so a device set up once at the Tryline never asks again. */
+  #root{display:none;}
+  #lockOverlay{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--metal-2);padding:24px;overflow:auto;}
+  .lock-card{background:#fff;border-radius:16px;padding:28px 26px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:14px;}
+  .lock-card input{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:14px;font-family:inherit;font-size:18px;letter-spacing:0.08em;text-align:center;}
+  .lock-card button{border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:var(--metal);color:#fff;width:100%;}
+  .lock-err{color:var(--copper-dark);font-size:12.5px;font-weight:600;text-align:center;min-height:16px;}
+
+  /* Printable ticket: hidden on screen, shown only inside the print dialog.
+     Sized for a narrow receipt printer (~80mm); any OS print dialog can
+     still rescale it onto A4 if that's what's actually on hand. */
+  #printArea{ display:none; }
+  @media print{
+    /* Without an explicit @page size, the printer driver falls back to
+       its own default page length (often a full A4/Letter sheet), which
+       on a continuous-roll thermal printer means feeding way past the
+       printed content before it cuts. "auto" height (letting the page
+       be exactly as tall as the content) is the normal fix, but the
+       Tryline's EPOS built-in printer driver doesn't seem to honour
+       "auto" — it kept feeding blank paper after the content finished,
+       only stopping once it hit its own default page length. Using a
+       fixed, modest height instead (200mm — plenty for any real order,
+       nowhere near the metre-plus it was feeding before) is the more
+       reliable way to cap it on printer drivers like this one that
+       don't support auto-height pages. */
+    @page{ size:72mm 200mm; margin:0; }
+    body > *:not(#printArea){ display:none !important; }
+    #printArea{
+      display:block !important;
+      width:72mm; margin:0; padding:0;
+      font-family:'Oswald',system-ui,sans-serif; color:#000;
+    }
+    #printArea .brand{ font-family:'Anton',system-ui,sans-serif; font-size:14px; letter-spacing:0.04em; margin:0; text-align:center; }
+    #printArea h1{ font-family:'Anton',system-ui,sans-serif; font-size:20px; margin:0 0 4px; text-align:center; }
+    #printArea .meta{ font-size:11px; text-align:center; margin-bottom:8px; }
+    #printArea hr{ border:none; border-top:1px dashed #000; margin:8px 0; }
+    #printArea .line{ font-size:14px; font-weight:700; margin:3px 0; }
+    #printArea .note{ font-size:12px; font-style:italic; margin-top:6px; }
+    #printArea .foot{ font-size:11px; text-align:center; margin-top:10px; }
+    #printArea .qr-wrap{ text-align:center; margin-top:10px; }
+    #printArea .qr-wrap img{ width:90px; height:90px; }
+    #printArea .qr-wrap .cta{ font-size:11px; font-weight:700; margin-top:4px; }
+    #printArea .qr-wrap .cta-sub{ font-size:9.5px; color:#444; margin-top:1px; }
+  }
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<!-- QZ Tray: lets this page print straight to the receipt printer over a
+     local connection, bypassing Chrome/Windows' own page-size negotiation
+     (the thing behind the paper over-feed bug). If QZ Tray isn't running
+     or isn't set up yet, printing just falls back to the normal dialog —
+     see QZ_CERT below. -->
+<script src="https://cdn.jsdelivr.net/npm/qz-tray@2.3.0/qz-tray.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsrsasign/11.1.0/jsrsasign-all-min.js"></script>
+</head>
+<body>
+
+<div class="demo-nav">
+  <a href="kitchen.html" class="on">Kitchen Screen</a>
+  <a href="till.html">Staff Till</a>
+  <a href="specials.html">Post a Special</a>
+  <a href="menu.html">Edit Menu</a>
+  <a href="reports.html">Reports</a>
+  <a href="index.html?preview=1">View Customer App Screen</a>
+  <button class="refresh-toggle" onclick="window.hardRefreshApp && window.hardRefreshApp()" title="Force-reload the app (clears cache)" aria-label="Refresh app">⟳</button>
+  <button id="soundToggle" class="sound-toggle" onclick="toggleStaffSound()" aria-label="Mute or unmute new-order sound">🔊</button>
+</div>
+
+<div id="lockOverlay"></div>
+
+<div id="root">
+  <div style="background:var(--metal);padding:20px 28px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;flex-wrap:wrap;gap:10px;">
+    <div class="display" style="color:var(--paper);font-size:26px;">The Tryline — Kitchen Screen</div>
+    <div style="display:flex;align-items:center;gap:18px;">
+      <div id="clock" style="color:#a9b8c4;font-size:13px;font-weight:600;"></div>
+      <div id="connBadge" style="color:#a9b8c4;font-size:12px;font-weight:600;"></div>
+      <div id="pendingBadge" style="background:var(--copper);color:var(--paper);font-weight:800;font-size:13px;border-radius:8px;padding:6px 12px;"></div>
+    </div>
+  </div>
+  <div class="board">
+    <div class="col"><div class="col-title">New orders</div><div id="colNew" class="col-list"></div></div>
+    <div class="col"><div class="col-title">Preparing</div><div id="colPrep" class="col-list"></div></div>
+    <div class="col"><div class="col-title">Ready for collection</div><div id="colReady" class="col-list"></div></div>
+  </div>
+</div>
+
+<div id="printArea"></div>
+
+<script>
+  // ---------- Firebase ----------
+  var firebaseConfig = {
+    apiKey: "AIzaSyAbc7L05f4q6GRD6IhMkMXQ2S50pPMrNcc",
+    authDomain: "prime-management-clients.firebaseapp.com",
+    projectId: "prime-management-clients",
+    storageBucket: "prime-management-clients.firebasestorage.app",
+    messagingSenderId: "704357986960",
+    appId: "1:704357986960:web:ea68af88543ac56fd3de15",
+    measurementId: "G-50Y0Q0QD8T"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var db = firebase.firestore();
+  var CLIENT = db.collection("clients").doc("tryline");
+
+  // Loyalty points config — read-only here, set up on the Edit Menu screen.
+  // Used on the printed customer receipt below: the QR code (which always
+  // shows) and the reward line (only when loyalty is turned on).
+  var LOYALTY_DOC = CLIENT.collection("meta").doc("loyalty");
+  var loyalty = { enabled:false, pointsPerEuro:1, rewardPoints:10, rewardLabel:"a free coffee" };
+  LOYALTY_DOC.onSnapshot(function(doc){
+    if(doc.exists){
+      var d = doc.data();
+      loyalty.enabled = !!d.enabled;
+      loyalty.pointsPerEuro = typeof d.pointsPerEuro === "number" ? d.pointsPerEuro : 1;
+      loyalty.rewardPoints = typeof d.rewardPoints === "number" ? d.rewardPoints : 10;
+      loyalty.rewardLabel = d.rewardLabel || "a free coffee";
+    }
+  }, function(err){ console.error("loyalty listener error", err); });
+  // Points straight at the live ordering app — scanning it opens the
+  // customer's own phone there. Baked in as a data: image so the receipt
+  // prints correctly even if the kiosk is briefly offline.
+  var APP_QR_DATA_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAN4AAADeAQAAAAB6HIMaAAACBklEQVR4Xu1YMW7EMAyTagMdfT+4pzg/6JOK/swB+iB7PECBClIp2qGHTkU1nIcgvtxA0BRFWV3uruPp/jeRx8ffSBCf+E9x9xnv3Vrw3S0jfd0d8KqIXgD4eZ7gcx626iZLD0KtIrawrb+dyr8S30V6lW6y6+WzuP4V0E/rO6D9dh21QcDnSocWB+4UrcteZbP18m7ALCunbndVRZWt10LdytoOVeghHbfisWYv7tLcfRieWPkcTHz28FsTkTaAGRXHX1JyC+m6s0EAJ7pDG2Um7A7g1tqACTS35sUHVDE7thm5HcWHSQ+QBg0Mn5KV28gJPHpyS+RiGXMCFGsNZMaKYFN8pEw1QCttCHNXIC+BPKNun2Rt8AFGRLxzS2Gk7A5wrV4YbiFa5gQLr0jnCQBk8NiBVru2urYD2WakTIwsK/qto7KiTaDEUuoWIOlachYXjRfSTayEZzLss/vc9fpmIrecGWzSuBhpBN3h7L8puUXtw6/CdWkO8Aemx3yeQKf6fDLZktW0iZF+y2Q7IF13lltPmxM4O7DKeLHwlccSdoelqlopWr2cPobW0EbGuWzirqbAu0IAeLILJ62ysAJrCAl0XSC2rJ5AtOfgENmGN3gJUw0UGstkiO/H1REam1cb+e5vwWEkGUoXCQG3Cnl1y7kMDsahjEMERJtRt/q4yf+zGekDGf+RmWW5pMwAAAAASUVORK5CYII=";
+
+  // New-order bell — a synthesized chime (no audio file to ship or cache)
+  // that plays whenever an order newly arrives in the live queue below.
+  // Muted state is shared across every staff screen via localStorage, so
+  // muting it here also mutes it on the Staff Till etc.
+  var SOUND_KEY = "tryline_sound_muted";
+  function soundMuted(){ try{ return localStorage.getItem(SOUND_KEY) === "1"; }catch(e){ return false; } }
+  function renderSoundIcon(){
+    var btn = document.getElementById("soundToggle");
+    if(!btn) return;
+    var muted = soundMuted();
+    btn.textContent = muted ? "🔇" : "🔊";
+    btn.title = muted ? "New-order sound is OFF — tap to unmute" : "New-order sound is ON — tap to mute";
+  }
+  window.toggleStaffSound = function(){
+    try{ localStorage.setItem(SOUND_KEY, soundMuted() ? "0" : "1"); }catch(e){}
+    renderSoundIcon();
+  };
+  var audioCtx = null;
+  function primeAudio(){ try{ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==="suspended") audioCtx.resume(); }catch(e){} }
+  document.addEventListener("click", primeAudio, {once:true});
+  function playOrderChime(){
+    if (soundMuted()) return;
+    try{
+      primeAudio();
+      var now = audioCtx.currentTime;
+      [880, 1320].forEach(function(freq, i){
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "sine"; osc.frequency.value = freq;
+        var start = now + i*0.14;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.35, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + 0.55);
+      });
+    }catch(e){ /* audio unavailable — never let this block order handling */ }
+  }
+  // A distinct, more insistent pattern (three quick low beeps) from the
+  // new-order chime above, so staff can tell "new order came in" apart
+  // from "an order already in the queue is getting close to due" by ear
+  // without having to look at the screen.
+  function playDueSoonChime(){
+    if (soundMuted()) return;
+    try{
+      primeAudio();
+      var now = audioCtx.currentTime;
+      [0,1,2].forEach(function(i){
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "square"; osc.frequency.value = 660;
+        var start = now + i*0.22;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.28, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + 0.18);
+      });
+    }catch(e){ /* audio unavailable — never let this block order handling */ }
+  }
+  // A loud double "ding-ding" once a ticket/receipt has actually finished
+  // printing — added after a report that a silent printer meant a ticket
+  // could come out, fall, and go unnoticed by staff. Louder and repeated
+  // (vs. the original single soft ding) after on-site feedback that it
+  // wasn't noticeable; this is the loudest this can safely go without
+  // the samples clipping/distorting — actual volume on the floor still
+  // depends on the EPOS's own speaker/system volume being turned up.
+  function playPrintChime(){
+    if (soundMuted()) return;
+    try{
+      primeAudio();
+      var now = audioCtx.currentTime;
+      [0, 0.26].forEach(function(delay){
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "triangle"; osc.frequency.value = 1046;
+        var start = now + delay;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.9, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(start); osc.stop(start + 0.45);
+      });
+    }catch(e){ /* audio unavailable — never let this block printing */ }
+  }
+  renderSoundIcon();
+
+  function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
+
+  // ---------- Access lock ----------
+  // One shared staff PIN, kept in Firestore (clients/tryline/meta/access).
+  // 1337 always works as a fallback until someone sets a real PIN — once
+  // set, only that PIN works (1337 stops being accepted). Any staff
+  // device can change the PIN from the "Change PIN" button once unlocked;
+  // doing so logs every other device out next time they're asked, which
+  // is also how you cut off a lost phone. The same key is used on
+  // specials.html too, so unlocking one unlocks the other on this device.
+  var ACCESS_DOC = CLIENT.collection("meta").doc("access");
+  var LOCAL_KEY = "tryline_staff_pin";
+  var FALLBACK_PIN = "1337";
+
+  function activePin(doc){ return (doc.exists && doc.data().kitchenPin) ? doc.data().kitchenPin : FALLBACK_PIN; }
+
+  function showLock(errMsg){
+    document.getElementById("lockOverlay").innerHTML =
+      '<div class="lock-card">'
+      + '<div class="display" style="font-size:18px;color:var(--ink);">Staff PIN</div>'
+      + '<input id="lockInput" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" />'
+      + '<div class="lock-err">'+(errMsg||"")+'</div>'
+      + '<button onclick="submitLock()">Unlock</button>'
+      + '</div>';
+    document.getElementById("lockInput").focus();
+  }
+
+  window.submitLock = function(){
+    var val = (document.getElementById("lockInput").value || "").trim();
+    if(!val){ showLock("Enter a PIN first."); return; }
+    ACCESS_DOC.get().then(function(doc){
+      if(val === activePin(doc)){ try{ localStorage.setItem(LOCAL_KEY, val); }catch(e){} unlockUI(); }
+      else { showLock("That's not it — try again."); }
+    }).catch(function(){ showLock("Couldn't check that — check your connection and try again."); });
+  };
+
+  function unlockUI(){
+    document.getElementById("lockOverlay").style.display = "none";
+    document.getElementById("root").style.display = "flex";
+    injectChangePinControl();
+  }
+
+  function injectChangePinControl(){
+    if(document.getElementById("changePinBtn")) return;
+    var btn = document.createElement("button");
+    btn.id = "changePinBtn";
+    btn.textContent = "Change PIN";
+    btn.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:600;background:rgba(20,48,74,0.88);color:#fff;border-radius:8px;padding:8px 12px;font-size:11.5px;font-weight:700;";
+    btn.onclick = function(){
+      var next = prompt("Set a new staff PIN — this replaces the current one for every device:");
+      if(!next) return;
+      next = next.trim();
+      if(!next) return;
+      ACCESS_DOC.set({ kitchenPin: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function(){
+        try{ localStorage.setItem(LOCAL_KEY, next); }catch(e){}
+        alert("PIN updated. Other devices will be asked for the new one next time they're opened.");
+      }).catch(function(){ alert("Couldn't save that — check your connection and try again."); });
+    };
+    document.body.appendChild(btn);
+  }
+
+  (function checkAccess(){
+    var saved; try{ saved = localStorage.getItem(LOCAL_KEY); }catch(e){ saved = null; }
+    ACCESS_DOC.get().then(function(doc){
+      if(saved && saved === activePin(doc)){ unlockUI(); return; }
+      showLock();
+    }).catch(function(){
+      // Offline on first load — fall back to whatever this device last
+      // had saved rather than locking someone out with no connection.
+      if(saved){ unlockUI(); } else { showLock("No connection yet — try again once you're online."); }
+    });
+  })();
+
+  var min = 60000;
+  var AMBER_SOON_MIN = 5;   // not-yet-ready order flips amber inside this window before due
+  var READY_GRACE_MIN = 8;  // ready order flips amber once it's sat this long uncollected
+
+  // Live orders, loaded from Firestore and kept in sync in real time.
+  var orders = [];
+  var amberChimed = {}; // order ids already alerted for "getting close to due" — so it only chimes once per order
+  var liveReady = false;
+  var firstSnapshotSeen = false; // true once the initial batch of already-open orders has loaded
+
+  function orderFromDoc(d){
+    var data = d.data();
+    return {
+      id: d.id,
+      number: data.number,
+      items: data.items || [],
+      paid: !!data.paid,
+      col: data.status,
+      requested: data.etaLabel || "",
+      role: data.role || "",
+      notes: data.notes || "",
+      dueAt: typeof data.dueAt === "number" ? data.dueAt : Date.now(),
+      readyAt: data.readyAt && data.readyAt.toMillis ? data.readyAt.toMillis() : (typeof data.readyAt === "number" ? data.readyAt : null)
+    };
+  }
+
+  CLIENT.collection("orders")
+    .where("status", "in", ["new","prep","ready"])
+    .onSnapshot(function(snap){
+      orders = snap.docs.map(orderFromDoc);
+
+      // Auto-print is back on (by request), now behind a Firestore-backed
+      // claim so it's safe even with both this screen and the till each
+      // running their own copy of this listener — whichever one gets its
+      // transaction in first "claims" the order and prints it; the other
+      // sees it's already claimed and skips. This is what actually fixes
+      // the double-print risk that caused the original over-printing
+      // incident, rather than just hoping only one screen is ever open.
+      if (firstSnapshotSeen) {
+        var newIds = snap.docChanges().filter(function(c){ return c.type === "added"; }).map(function(c){ return c.doc.id; });
+        if (newIds.length) {
+          playOrderChime();
+          newIds.forEach(function(id){
+            claimAutoPrint(id).then(function(won){ if (won) window.printBoth(id); });
+          });
+        }
+      }
+      firstSnapshotSeen = true;
+      checkDueSoonChimes();
+
+      liveReady = true;
+      document.getElementById("connBadge").textContent = "Live";
+      render();
+    }, function(err){
+      console.error("orders listener error", err);
+      document.getElementById("connBadge").textContent = "Connection issue";
+    });
+
+  function urgency(o, now){
+    if (o.col === "ready") {
+      var waited = (now - (o.readyAt||now)) / min;
+      return waited > READY_GRACE_MIN ? "amber" : "green";
+    }
+    var remain = (o.dueAt - now) / min;
+    if (remain < 0) return "red";
+    if (remain <= AMBER_SOON_MIN) return "amber";
+    return "green";
+  }
+
+  // A second chime for an order already sitting in the queue (not a new
+  // one) once it's getting close to — or past — when it needs to be
+  // made to stay on time. Only fires once per order (amberChimed guards
+  // that), so it's a one-time nudge rather than a repeating alarm.
+  function checkDueSoonChimes(){
+    var now = Date.now();
+    orders.forEach(function(o){
+      if (o.col === "ready") return; // that's a different kind of wait (for pickup), not a prep deadline
+      var u = urgency(o, now);
+      if ((u === "amber" || u === "red") && !amberChimed[o.id]) {
+        amberChimed[o.id] = true;
+        playDueSoonChime();
+      }
+    });
+  }
+
+  function fmtClock(ms){ return new Date(ms).toLocaleTimeString("en-IE",{hour:"2-digit",minute:"2-digit"}); }
+
+  // A clock time ("Due 14:23") tells staff exactly when, at a glance,
+  // against the live clock already shown up top — "in 15 min" doesn't,
+  // since it keeps counting down and says nothing about the actual time.
+  // The color (see urgency()) is what carries "how soon" now, not the text.
+  function etaLabel(o, now){
+    if (o.col === "ready") return "Ready " + fmtClock(o.readyAt||now);
+    return "Due " + fmtClock(o.dueAt);
+  }
+
+  var COLORS = {
+    green: { bg: "var(--green-bg)", tx: "var(--green-tx)" },
+    amber: { bg: "var(--amber-bg)", tx: "var(--amber-tx)" },
+    red:   { bg: "var(--red-bg)", tx: "var(--red-tx)" }
+  };
+
+  function modsHtml(li, cssClass){
+    var mods = li.modifiers || [];
+    if(!mods.length) return "";
+    return '<div class="'+cssClass+'" style="font-weight:600;opacity:0.75;padding-left:14px;font-size:0.85em;">'+mods.map(esc).join(", ")+'</div>';
+  }
+  function itemsHtml(items){
+    return items.map(function(li){ return '<div class="item-line">'+li.qty+'× '+esc(li.name)+'</div>'+modsHtml(li, "item-line"); }).join("");
+  }
+  function money(n){ return "€"+Number(n||0).toFixed(2); }
+  function itemsHtmlPriced(items){
+    return items.map(function(li){
+      var lineTotal = (li.price||0)*(li.qty||0);
+      return '<div class="line" style="display:flex;justify-content:space-between;">'
+        + '<span>'+li.qty+'× '+esc(li.name)+'</span><span>'+money(lineTotal)+'</span></div>'
+        + modsHtml(li, "line");
+    }).join("");
+  }
+  function payTag(paid){ return '<span class="pay-tag" style="background:'+(paid?"#e5efe6":"#fdeee2")+';color:'+(paid?"#345c39":"#a25a2e")+';">'+(paid?"Paid":"Pay at till")+'</span>'; }
+  function roleTag(role){ return role ? '<span class="role-tag">'+esc(role)+'</span>' : ""; }
+
+  function cardHtml(o, now, actionHtml){
+    var u = urgency(o, now);
+    var c = COLORS[u];
+    return '<div class="card">'
+      + '<div class="eta-badge'+(u==="red"?" overdue":"")+'" style="background:'+c.bg+';color:'+c.tx+';"><span>'+etaLabel(o, now)+'</span>'+payTag(o.paid)+'</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">'
+        + '<div class="display" style="font-size:22px;">#'+esc(o.number)+'</div>'
+        + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;"><div class="requested">Asked for: '+esc(o.requested)+'</div>'+roleTag(o.role)+'</div></div>'
+      + '<div>'+itemsHtml(o.items)+'</div>'
+      + (o.notes ? '<div class="notes-line">"'+esc(o.notes)+'"</div>' : '')
+      + actionHtml
+      + '<div style="display:flex;gap:6px;">'
+        + '<button class="print-btn" style="flex:1;" onclick="printTicket(\''+o.id+'\')">Ticket</button>'
+        + '<button class="print-btn" style="flex:1;" onclick="printReceipt(\''+o.id+'\')">Receipt</button>'
+        + '<button class="clear-btn" style="flex:1;" title="Clear this order — for no-shows or mistakes, not completed orders" onclick="clearOrder(\''+o.id+'\',\''+esc(o.number)+'\')">Clear</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function sortByUrgency(list, key){ return list.slice().sort(function(a,b){ return (a[key]||0)-(b[key]||0); }); }
+
+  // Shrink-to-fit: instead of letting a column scroll, dial its --k-scale
+  // custom property down from 1 (every card size is a multiple of it)
+  // until its cards actually fit the column's height, or until it hits
+  // `min` — a scrollbar inside a single kitchen column is easy to miss
+  // mid-rush, so this is tried first and a scrollbar is only the
+  // fallback for whatever's left over past `min`.
+  function shrinkToFit(scaleEl, measureEl, varName, min, step){
+    // A higher floor than till.html's queue sidebar on purpose — staff
+    // read this screen while cooking, so legibility matters more here
+    // than packing in every last order without ever scrolling. Past
+    // about 3-4 orders piled up in one column at once, a (now rare)
+    // scrollbar is the safer trade-off over shrinking text further.
+    min = min===undefined ? 0.5 : min;
+    step = step===undefined ? 0.04 : step;
+    scaleEl.style.setProperty(varName, "1");
+    var tries = 0;
+    while (measureEl.scrollHeight > measureEl.clientHeight + 1 && tries < 30) {
+      var cur = parseFloat(getComputedStyle(scaleEl).getPropertyValue(varName)) || 1;
+      var next = Math.max(min, cur - step);
+      scaleEl.style.setProperty(varName, String(next));
+      if (next <= min) break;
+      tries++;
+    }
+  }
+  function fitColumns(){
+    ["colNew","colPrep","colReady"].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) shrinkToFit(el, el, "--k-scale");
+    });
+  }
+
+  function render(){
+    var now = Date.now();
+    document.getElementById("clock").textContent = "Now " + new Date(now).toLocaleTimeString("en-IE",{hour:"2-digit",minute:"2-digit"});
+    document.getElementById("pendingBadge").textContent = orders.filter(function(o){return o.col!=="ready";}).length + " waiting";
+
+    if(!liveReady){
+      var waitMsg = '<div style="color:#a9b8c4;font-size:13px;font-style:italic;">Connecting…</div>';
+      document.getElementById("colNew").innerHTML = waitMsg;
+      document.getElementById("colPrep").innerHTML = waitMsg;
+      document.getElementById("colReady").innerHTML = waitMsg;
+      return;
+    }
+
+    var newOrders = sortByUrgency(orders.filter(function(o){return o.col==="new";}), "dueAt");
+    document.getElementById("colNew").innerHTML = newOrders.map(function(o){
+      return cardHtml(o, now, '<button class="display action-btn" onclick="advance(\''+o.id+'\',\'prep\')" style="background:var(--metal);color:var(--paper);">Start preparing →</button>');
+    }).join("") || '<div style="color:#a9b8c4;font-size:13px;font-style:italic;">Nothing new right now.</div>';
+
+    var prepOrders = sortByUrgency(orders.filter(function(o){return o.col==="prep";}), "dueAt");
+    document.getElementById("colPrep").innerHTML = prepOrders.map(function(o){
+      return cardHtml(o, now, '<button class="display action-btn" onclick="advance(\''+o.id+'\',\'ready\')" style="background:var(--green-tx);color:#fff;">Mark ready →</button>');
+    }).join("") || '<div style="color:#a9b8c4;font-size:13px;font-style:italic;">Nothing in progress.</div>';
+
+    var readyOrders = sortByUrgency(orders.filter(function(o){return o.col==="ready";}), "readyAt");
+    document.getElementById("colReady").innerHTML = readyOrders.length
+      ? readyOrders.map(function(o){ return cardHtml(o, now, '<button class="display action-btn" onclick="advance(\''+o.id+'\',\'collected\')" style="background:var(--paper-dim);color:var(--ink);">Mark collected →</button>'); }).join("")
+      : '<div style="color:#a9b8c4;font-size:13px;font-style:italic;">Nothing waiting right now.</div>';
+
+    fitColumns();
+  }
+
+  window.advance = function(id, nextStatus){
+    var update = { status: nextStatus, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+    if(nextStatus === "ready") update.readyAt = firebase.firestore.FieldValue.serverTimestamp();
+    CLIENT.collection("orders").doc(id).update(update).catch(function(err){
+      console.error("advance failed", err);
+      alert("Couldn't update that order — check your connection and try again.");
+    });
+  };
+
+  // No-show / mis-entered order — pulls it off every live screen (the
+  // Firestore query only watches new/prep/ready) without deleting the
+  // record, so it still exists for reporting if you ever need to look back.
+  window.clearOrder = function(id, number){
+    if(!confirm("Clear order #"+number+"? This removes it from the queue — use this for no-shows or mistakes, not completed orders.")) return;
+    CLIENT.collection("orders").doc(id).update({ status: "cancelled", updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(function(err){
+      console.error("clear failed", err);
+      alert("Couldn't clear that order — check your connection and try again.");
+    });
+  };
+
+  // Prints via the browser's own print dialog, targeting the OS default
+  // printer — on the Tryline's own machine that should be set to the TP85,
+  // and with Edge/Chrome launched with --kiosk-printing it skips the dialog
+  // entirely and just prints straight to it, no tap needed. Works on a
+  // phone too (shows its normal print/share sheet) for anyone checking a
+  // ticket away from the counter.
+  function kitchenTicketHtml(o, now){
+    return '<div class="brand">THE TRYLINE</div>'
+      + '<h1>KITCHEN</h1>'
+      + '<div class="meta">Order #'+esc(o.number)+' — '+new Date(now).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})+'</div>'
+      + '<hr>'
+      + itemsHtml(o.items).replace(/class="item-line"/g, 'class="line"')
+      + (o.notes ? '<div class="note">"'+esc(o.notes)+'"</div>' : '')
+      + '<hr>'
+      + '<div class="meta">'+(o.paid ? 'PAID' : 'PAY AT TILL')+(o.role ? ' · '+esc(o.role) : '')+'</div>'
+      + '<div class="foot">Asked for: '+esc(o.requested)+'</div>';
+  }
+  function customerReceiptHtml(o, now){
+    var total = o.items.reduce(function(s,li){ return s+(li.price||0)*(li.qty||0); }, 0);
+    var qrCta = loyalty.enabled
+      ? 'Scan to order next time &amp; earn points'
+      : 'Scan to order from your phone next time';
+    var qrSub = loyalty.enabled
+      ? 'Collect '+loyalty.rewardPoints+' points for '+esc(loyalty.rewardLabel)
+      : '';
+    return '<div class="brand">THE TRYLINE</div>'
+      + '<h1>Receipt</h1>'
+      + '<div class="meta">Order #'+esc(o.number)+' — '+new Date(now).toLocaleDateString('en-IE')+' '+new Date(now).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})+'</div>'
+      + '<hr>'
+      + itemsHtmlPriced(o.items)
+      + '<hr>'
+      + '<div class="line" style="display:flex;justify-content:space-between;"><span>Total</span><span>'+money(total)+'</span></div>'
+      + '<div class="meta">'+(o.paid ? 'PAID ONLINE' : 'PAID AT TILL')+'</div>'
+      + '<div class="foot">Thanks for stopping by The Tryline!</div>'
+      + '<div class="qr-wrap"><img src="'+APP_QR_DATA_URI+'" alt="Scan to order"><div class="cta">'+qrCta+'</div>'+(qrSub ? '<div class="cta-sub">'+qrSub+'</div>' : '')+'</div>';
+  }
+  // ---------- QZ Tray raw printing ----------
+  // Once QZ Tray is installed on the EPOS and has generated its own demo
+  // certificate (Advanced > Site Manager > + > Create New), paste the
+  // contents of the resulting digital-certificate.txt and private-key.pem
+  // below exactly as given (keep the line breaks). Until both are filled
+  // in, printing just uses the normal print dialog as before — nothing
+  // changes on screen either way.
+  var QZ_CERT = "-----BEGIN CERTIFICATE-----" + "\n" +
+    "MIIEMDCCAxigAwIBAgIGAaKD669qMA0GCSqGSIb3DQEBCwUAMIGiMQswCQYDVQQG" + "\n" +
+    "EwJVUzELMAkGA1UECAwCTlkxEjAQBgNVBAcMCUNhbmFzdG90YTEbMBkGA1UECgwS" + "\n" +
+    "UVogSW5kdXN0cmllcywgTExDMRswGQYDVQQLDBJRWiBJbmR1c3RyaWVzLCBMTEMx" + "\n" +
+    "HDAaBgkqhkiG9w0BCQEWDXN1cHBvcnRAcXouaW8xGjAYBgNVBAMMEVFaIFRyYXkg" + "\n" +
+    "RGVtbyBDZXJ0MB4XDTI2MTIxNjEyMTMxMFoXDTQ2MTIxNjEyMTMxMFowgaIxCzAJ" + "\n" +
+    "BgNVBAYTAlVTMQswCQYDVQQIDAJOWTESMBAGA1UEBwwJQ2FuYXN0b3RhMRswGQYD" + "\n" +
+    "VQQKDBJRWiBJbmR1c3RyaWVzLCBMTEMxGzAZBgNVBAsMElFaIEluZHVzdHJpZXMs" + "\n" +
+    "IExMQzEcMBoGCSqGSIb3DQEJARYNc3VwcG9ydEBxei5pbzEaMBgGA1UEAwwRUVog" + "\n" +
+    "VHJheSBEZW1vIENlcnQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDX" + "\n" +
+    "zF7VtZUb7sypvGDVqwACH9o73xERiLUOoekJH3dkSg6hyTBJ2q2zZ5HwuJNamZGj" + "\n" +
+    "sk8fZ5wRPyQ217Gvshk/o4pjf3XRtj3zJ0spaz4aqMNyTs9Uch3E2dbQep3pDhDM" + "\n" +
+    "fObUiGJoyVc9OTl1CIImEH6OeCH4F3+pOPA8tPGKbWSQM0CWxOH6bEs6ZbAgL4qf" + "\n" +
+    "RK12kTNelnL/25+Xv9Q1/a88tISFGtlVdMxdfyCl4zoQLDKUW7nKIjPEbYSlgjVT" + "\n" +
+    "qiWfAM2Vdxov37YKkT6cJ/0rZ1VNku1Kn/UP4v0zPepVtdlItJ75WFURhsGkQPkQ" + "\n" +
+    "9oG5XJqhb1tGytKnJGzJAgMBAAGjajBoMBIGA1UdEwEB/wQIMAYBAf8CAQEwDgYD" + "\n" +
+    "VR0PAQH/BAQDAgEGMB0GA1UdDgQWBBQhfegCgrTI7qm86M76ap9KqTQwFTAjBgNV" + "\n" +
+    "HR4BAf8EGTAXoBUwE4IRUVogVHJheSBEZW1vIENlcnQwDQYJKoZIhvcNAQELBQAD" + "\n" +
+    "ggEBACbvLZHx52KxmXQfNxLctC+gTkAXrZYtBg7R64HqCaBsWsykr3FdjuXthHyA" + "\n" +
+    "Z0hROCqjkywdEFpHrJMaKDk8K4xa8+3xnYqWagufNsuZ/UgAoR6yI9bUgZtn0zRw" + "\n" +
+    "8uGRit2AuOhQJqmIRAmrXdF8bz0Ixw5SgEaCb0W7d8+CoFJ13Hal2Df3+qJXQUuX" + "\n" +
+    "vXYLvbNstWxfOcwEfQXikDRKAg/4R8vjnUGl/rxdsF+omWNEwyk5Z48eliuc9bQ7" + "\n" +
+    "Ft8h3tnXH/gscnjwj6lINTwYLS69POFKXnsAhBFiB1n+s91LNPZJlinnoTnwSYyM" + "\n" +
+    "Ccv41ZNKLwKzXzcOtaIZmRUIsAA=" + "\n" +
+    "-----END CERTIFICATE-----" + "\n";
+  var QZ_PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----" + "\n" +
+    "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDXzF7VtZUb7syp" + "\n" +
+    "vGDVqwACH9o73xERiLUOoekJH3dkSg6hyTBJ2q2zZ5HwuJNamZGjsk8fZ5wRPyQ2" + "\n" +
+    "17Gvshk/o4pjf3XRtj3zJ0spaz4aqMNyTs9Uch3E2dbQep3pDhDMfObUiGJoyVc9" + "\n" +
+    "OTl1CIImEH6OeCH4F3+pOPA8tPGKbWSQM0CWxOH6bEs6ZbAgL4qfRK12kTNelnL/" + "\n" +
+    "25+Xv9Q1/a88tISFGtlVdMxdfyCl4zoQLDKUW7nKIjPEbYSlgjVTqiWfAM2Vdxov" + "\n" +
+    "37YKkT6cJ/0rZ1VNku1Kn/UP4v0zPepVtdlItJ75WFURhsGkQPkQ9oG5XJqhb1tG" + "\n" +
+    "ytKnJGzJAgMBAAECggEABOnu7BZAtgxq4myOY4WLlpplRkEiKt0kvkrah+FZclIR" + "\n" +
+    "x9MeEEVBK+YhirLK2PovnxbqBupXJ+wuDDk+69cpP9IFNMnL6k51It3HFnZ0lhFr" + "\n" +
+    "GrKHtXUM9eGkXhMeS5aNGsYdtw/NKdsRa1/4gN031XUOF+FnAjaxKsguOqIMil0N" + "\n" +
+    "L8TOBa0udm4CzSOAlYFN4GFZ0e+0F90TfcwusQ6CPOXAVghhkWOwtpVBXp8wUlUl" + "\n" +
+    "XfxtNVQpk7Xo6MAICJmJecGv5lto63zcIrxNIPYCk6S+EByQDOlGeBcYqfFwxxeT" + "\n" +
+    "IuUXk4GPjzsS7KgKqOaAHlZRHHVrEs4Cr99xIFHBPwKBgQD9A9JgewqxSSj01QQ0" + "\n" +
+    "NN4vGRP46UwXWNm8TsTaeVYI31OX1d2+posMkNuPKYh5sj/SvlMO0860o2a1iL2B" + "\n" +
+    "367eIuWiBFEKBL7dpTloPwNXJ/IaEUp8A/WACvYW2Ky+BLIjUZwauGRRmHXC1m1V" + "\n" +
+    "SAidT2lPNKsqzbf8W1+t396rywKBgQDaWCTNFkEa/WISzEHQAqrbXSbFy2Z8zEHF" + "\n" +
+    "/48lhYwjlNXC+Aibd8t/dMh0/ntwf7q3h5y4v6WM5rr5neiXBMEO0NhEQuvcY3xy" + "\n" +
+    "wFZrojjPaTYF8341WCP95zyidX/9zK+6lYQtYjIHsokrIDB5+VAUhe7MqGMV7qtL" + "\n" +
+    "ls5z2effOwKBgQDTmBagSUYv7Zcq6dqSLoSBrt9dEv5nqA6vxNAsRb0Fvn8SQ/Em" + "\n" +
+    "N/GhmKOFnp5b6A4oGLMte0UrHFwRBUI3EvITI+wXCrUbQ8y7YCoaXFhW0zlNQ5if" + "\n" +
+    "DlCJvKEBikMsxpCTqPR8BCkhc/dH8juNTqilpnvTmaBsM47ipSfnKYn28QKBgBz2" + "\n" +
+    "NiNyAT7IP1sI9u3VfL5OM9dmrHh/S3Ys+NrcRQNvOY98AQBGOpr0baZ/HvaEKssv" + "\n" +
+    "VM14tkfjTwfPN0vY2JbTguxDCDAajiZWduAeC3UPmpfdfW8r+tIx+uv9s/WBUgno" + "\n" +
+    "zTiL3uEAgItU4Lk9Ja8jONKyvznoh5YmMcpSLByDAoGBAJkg3lv4MbL/mXtt7KxT" + "\n" +
+    "r3Geh73kyZSitF1Jneyn+1in9DcZqyBNZbfKuLye4iNjFvW/vUFzP2V7rUam+tvX" + "\n" +
+    "Sr63LMGk/iwkf9fF27JgUhIBIqV5jkTBpQCf9NR2GL3FJR6WCf/pCvVzjuEFqRJT" + "\n" +
+    "wXlSjUZtoqjh7SGtmy4vl6BJ" + "\n" +
+    "-----END PRIVATE KEY-----" + "\n";
+  var QZ_PRINTER_NAME = "receipt"; // the EPOS's installed printer name
+  var QZ_LINE_WIDTH = 42; // characters per line on the paper roll — adjust after seeing a real printout
+  var qzReady = false;
+  if (window.qz && QZ_CERT && QZ_PRIVATE_KEY) {
+    qz.security.setCertificatePromise(function(resolve){ resolve(QZ_CERT); });
+    qz.security.setSignatureAlgorithm("SHA512");
+    qz.security.setSignaturePromise(function(toSign){
+      return function(resolve, reject){
+        try {
+          var pk = KEYUTIL.getKey(QZ_PRIVATE_KEY);
+          var sig = new KJUR.crypto.Signature({ "alg": "SHA512withRSA" });
+          sig.init(pk);
+          sig.updateString(toSign);
+          resolve(stob64(hextorstr(sig.sign())));
+        } catch (err) { reject(err); }
+      };
+    });
+    qzReady = true;
+  }
+  function qzConnect(){
+    if (!qzReady) return Promise.reject(new Error("QZ not configured"));
+    if (qz.websocket.isActive()) return Promise.resolve();
+    return qz.websocket.connect();
+  }
+  function padLine(left, right, width){
+    left = String(left); right = String(right);
+    var gap = width - left.length - right.length;
+    if (gap < 1) gap = 1;
+    return left + new Array(gap + 1).join(" ") + right;
+  }
+  function moneyRaw(n){
+    // Plain "EUR 3.50" rather than the € symbol here — cheap thermal
+    // printers often use a codepage with no euro sign, so this avoids a
+    // garbled character on the real printout until that's confirmed.
+    return "EUR " + Number(n || 0).toFixed(2);
+  }
+  // Site to point customers at from the receipt footer QR — swap this for
+  // a custom domain if one gets set up, and again once the native apps
+  // ship and this becomes an app-install prompt instead.
+  var QZ_SITE_URL = "https://tryline-coffee-and-food.netlify.app";
+  // Standard ESC/POS "GS ( k" QR-code command sequence (model 2, module
+  // size, error-correction level, store data, then print). Untested on
+  // this specific printer — if it comes out as garbled text instead of a
+  // scannable square, the printer's firmware doesn't support this command
+  // and we'll switch the footer to a plain printed link instead.
+  function escposQR(data, size, ec){
+    size = size || 6; ec = ec || 49; // 49 = "M" error correction
+    var storeLen = data.length + 3;
+    var pL = String.fromCharCode(storeLen & 0xFF);
+    var pH = String.fromCharCode((storeLen >> 8) & 0xFF);
+    return [
+      '\x1D\x28\x6B\x04\x00\x31\x41\x32\x00',
+      '\x1D\x28\x6B\x03\x00\x31\x43' + String.fromCharCode(size),
+      '\x1D\x28\x6B\x03\x00\x31\x45' + String.fromCharCode(ec),
+      '\x1D\x28\x6B' + pL + pH + '\x31\x50\x30' + data,
+      '\x1D\x28\x6B\x03\x00\x31\x51\x30'
+    ];
+  }
+  function rawKitchenTicket(o, now){
+    var W = QZ_LINE_WIDTH, rule = new Array(W + 1).join("-"), heavy = new Array(W + 1).join("=");
+    var lines = ['\x1B\x40', '\x1B\x61\x01', heavy + '\x0A',
+      '\x1B\x45\x01' + '\x1D\x21\x11' + 'THE TRYLINE' + '\x1D\x21\x00' + '\x1B\x45\x00' + '\x0A',
+      '\x1D\x21\x11' + 'KITCHEN' + '\x1D\x21\x00' + '\x0A',
+      '\x1B\x45\x01' + '\x1D\x21\x01' + 'Order #' + o.number + '\x1D\x21\x00' + '\x1B\x45\x00' + '\x0A',
+      new Date(now).toLocaleTimeString('en-IE', {hour:'2-digit',minute:'2-digit'}) + '\x0A',
+      heavy + '\x0A', '\x1B\x61\x00'];
+    (o.items || []).forEach(function(li){
+      lines.push('\x1B\x45\x01' + li.qty + 'x ' + (li.name || '') + '\x1B\x45\x00' + '\x0A');
+      (li.modifiers || []).forEach(function(m){ lines.push('   ' + m + '\x0A'); });
+    });
+    if (o.notes) lines.push('"' + o.notes + '"\x0A');
+    lines.push(rule + '\x0A');
+    lines.push((o.paid ? 'PAID' : 'PAY AT TILL') + (o.role ? ' - ' + o.role : '') + '\x0A');
+    lines.push('Asked for: ' + o.requested + '\x0A');
+    lines.push(heavy + '\x0A');
+    lines.push('\x1B\x64\x06', '\x1D\x56\x00');
+    return lines;
+  }
+  function rawReceipt(o, now){
+    var W = QZ_LINE_WIDTH, rule = new Array(W + 1).join("-"), heavy = new Array(W + 1).join("=");
+    var total = (o.items || []).reduce(function(s, li){ return s + (li.price || 0) * (li.qty || 0); }, 0);
+    var lines = ['\x1B\x40', '\x1B\x61\x01', heavy + '\x0A',
+      '\x1B\x45\x01' + '\x1D\x21\x11' + 'THE TRYLINE' + '\x1D\x21\x00' + '\x1B\x45\x00' + '\x0A',
+      '\x1D\x21\x11' + 'Receipt' + '\x1D\x21\x00' + '\x0A',
+      '\x1B\x45\x01' + '\x1D\x21\x01' + 'Order #' + o.number + '\x1D\x21\x00' + '\x1B\x45\x00' + '\x0A',
+      new Date(now).toLocaleDateString('en-IE') + ' ' + new Date(now).toLocaleTimeString('en-IE', {hour:'2-digit',minute:'2-digit'}) + '\x0A',
+      heavy + '\x0A', '\x1B\x61\x00'];
+    (o.items || []).forEach(function(li){
+      var lineTotal = (li.price || 0) * (li.qty || 0);
+      lines.push(padLine(li.qty + 'x ' + (li.name || ''), moneyRaw(lineTotal), W) + '\x0A');
+      (li.modifiers || []).forEach(function(m){ lines.push('   ' + m + '\x0A'); });
+    });
+    lines.push(rule + '\x0A');
+    lines.push('\x1B\x45\x01' + '\x1D\x21\x01' + padLine('TOTAL', moneyRaw(total), W) + '\x1D\x21\x00' + '\x1B\x45\x00' + '\x0A');
+    lines.push((o.paid ? 'PAID ONLINE' : 'PAID AT TILL') + '\x0A');
+    lines.push(heavy + '\x0A');
+    lines.push('\x1B\x61\x01', 'Thanks for stopping by The Tryline!' + '\x0A\x0A');
+    lines = lines.concat(escposQR(QZ_SITE_URL, 6, 49));
+    lines.push('\x0A' + 'Scan to order from your phone next time' + '\x0A');
+    lines.push('\x1B\x64\x06', '\x1D\x56\x00');
+    return lines;
+  }
+  function tryQzPrint(which, o, now){
+    return qzConnect().then(function(){
+      return qz.printers.find(QZ_PRINTER_NAME);
+    }).then(function(printerName){
+      var config = qz.configs.create(printerName);
+      var data = which === "receipt" ? rawReceipt(o, now) : rawKitchenTicket(o, now);
+      return qz.print(config, data);
+    });
+  }
+
+  // Auto-print claim: a Firestore transaction that only one of
+  // potentially several open screens can win per order, so auto-print
+  // (below) can never fire twice for the same order no matter how many
+  // copies of this page are open. Resolves to true only for whichever
+  // call actually wins the claim.
+  function claimAutoPrint(id){
+    var ref = CLIENT.collection("orders").doc(id);
+    return CLIENT.runTransaction(function(tx){
+      return tx.get(ref).then(function(doc){
+        if (!doc.exists || doc.data().autoPrintClaimed) return false;
+        tx.update(ref, { autoPrintClaimed: true });
+        return true;
+      });
+    }).catch(function(){ return false; }); // never let a claim failure block order handling
+  }
+
+  // Print lock/queue: whatever asks to print (Ticket, Receipt, or Both)
+  // goes through here rather than calling window.print() directly, so
+  // at most one print job is ever actually in flight on the physical
+  // printer. Extra requests wait their turn instead of landing on the
+  // printer on top of each other — this is the protection against
+  // repeats of the over-printing incident, regardless of what ends up
+  // causing a given double-request.
+  var printQueue = [];
+  var printBusy = false;
+  function queuePrint(id, which, silent){
+    printQueue.push({ id:id, which:which, silent:silent });
+    pumpPrintQueue();
+  }
+  function pumpPrintQueue(){
+    if (printBusy || !printQueue.length) return;
+    printBusy = true;
+    var job = printQueue.shift();
+    printOne(job.id, job.which, job.silent);
+    // window.print() returning doesn't mean the printer has actually
+    // finished — especially under --kiosk-printing, which doesn't wait
+    // on the OS print job at all. This pause is a deliberate buffer so
+    // the next queued job can't start printing before this one's done.
+    setTimeout(function(){ printBusy = false; pumpPrintQueue(); }, 4000);
+  }
+  window.printTicket = function(id){ queuePrint(id, "ticket"); };
+  window.printReceipt = function(id){ queuePrint(id, "receipt"); };
+  function printOne(id, which, silent){
+    var o = orders.filter(function(x){ return x.id === id; })[0];
+    if(!o){ if(!silent) alert("Couldn't find that order to print."); return; }
+    var now = Date.now();
+    tryQzPrint(which, o, now).then(function(){
+      playPrintChime();
+    }).catch(function(err){
+      // QZ Tray isn't running/configured yet, or this job failed for some
+      // other reason — fall back to the normal print path so nothing
+      // stops working either way.
+      if (window.qz && qzReady) console.warn("QZ print failed, falling back to print dialog:", err);
+      document.getElementById('printArea').innerHTML = which === "receipt" ? customerReceiptHtml(o, now) : kitchenTicketHtml(o, now);
+      window.print();
+      playPrintChime();
+    });
+  }
+  // One tap prints both — the kitchen ticket first (for whoever's cooking),
+  // then the customer receipt (to hand over or leave with the order) —
+  // same printer, two separate print jobs so each gets its own cut. Both
+  // go through the same queue above now, so they're guaranteed to run one
+  // after the other rather than racing each other on the printer.
+  window.printBoth = function(id){
+    queuePrint(id, "ticket");
+    queuePrint(id, "receipt");
+  };
+
+  render();
+  setInterval(function(){ render(); checkDueSoonChimes(); }, 15000); // live countdown: colours and sort order shift on their own as time passes
+
+  // Re-fit after the window/viewport actually changes size (rotating a
+  // tablet, resizing the browser) rather than on every pixel of a drag —
+  // debounced so it settles once, after resizing stops.
+  var resizeTimer;
+  window.addEventListener("resize", function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(fitColumns, 150);
+  });
+</script>
+
+</body>
+</html>

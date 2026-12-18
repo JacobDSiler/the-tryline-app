@@ -3,7 +3,7 @@
 // reload, including a brief wifi drop, without caching anything dynamic.
 // Live order data comes from Firestore directly in the page, not through
 // this worker, so there is nothing here that can ever show a stale order.
-const CACHE = "tryline-shell-v29";
+const CACHE = "tryline-shell-v30";
 const SHELL = [
   "/index.html",
   "/till.html",
@@ -11,6 +11,7 @@ const SHELL = [
   "/specials.html",
   "/install.html",
   "/menu.html",
+  "/reports.html",
   "/privacy.html",
   "/manifest.json",
   "/manifest-kitchen.json",
